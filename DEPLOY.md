@@ -19,7 +19,7 @@
 
 - [ ] Cloudflare account (you already have one; the storage space for soreness is already created in it)
 - [ ] GitHub account (`jamie-milne-98`)
-- [ ] **Hevy Pro** (the Hevy API only works with Pro)
+- [ ] Hevy's **Strava integration** switched on (free, and yours already is; see Step 5)
 - [ ] Your COROS login (email + password)
 - [ ] Your MacroFactor login (email + password, see Step 4)
 - [ ] Your Strava login
@@ -69,10 +69,15 @@ cff173c2518d44acb57312cbc302e42c
 - If you sign in to MacroFactor with **email + password**: save them as **MACROFACTOR_EMAIL** and **MACROFACTOR_PASSWORD**.
 - If you sign in with **Apple or Google**, you don't have a password yet. In the MacroFactor app, go to the account/settings screen and add a password to your account. Then save the email and new password as above.
 
-### Step 5: Hevy
-1. Go to https://hevy.com/settings?developer (log in if asked).
-2. Click **Generate API key** (needs Hevy Pro).
-3. Save as **HEVY_API_KEY**.
+### Step 5: Hevy (no Pro needed: it comes in through Strava)
+Your Hevy workouts already post to Strava with every set in the description (e.g. *"Bench Press (Barbell) / Set 2: 80 kg x 8"*). The report reads them from there. **You don't need a Hevy key.**
+
+1. Check it's still on: Hevy app → **Profile** → ⚙️ **Settings** → **Integrations** → **Strava** should be connected.
+2. Keep logging in Hevy as normal. Each finished workout appears on Strava within a minute or two, and in the report at the next refresh.
+
+What you lose compared with the paid Hevy API: RPE isn't included, and workouts from before you connected Strava won't appear. Warm-up sets aren't marked in the Strava text, so the report treats a set lighter than 60% of that exercise's top set, done before it, as a warm-up.
+
+*If you ever buy Hevy Pro:* create a key at https://hevy.com/settings?developer and add it as the secret `HEVY_API_KEY`. The report then switches to the official Hevy API automatically.
 
 ### Step 6: COROS
 1. Save your COROS login as **COROS_EMAIL** and **COROS_PASSWORD**.
@@ -107,7 +112,6 @@ This is the **only** email that will be able to open the site. Save it as **ALLO
 - [ ] `CLOUDFLARE_ACCOUNT_ID`
 - [ ] `CLOUDFLARE_API_TOKEN`
 - [ ] `KV_NAMESPACE_ID`
-- [ ] `HEVY_API_KEY`
 - [ ] `COROS_EMAIL`
 - [ ] `COROS_PASSWORD`
 - [ ] `MACROFACTOR_EMAIL`
@@ -161,9 +165,11 @@ The Strava token is now stored in Cloudflare and renews itself. You never handle
    ```
    coros: ok
    strava: ok
-   hevy: ok
+   hevy: not configured        ← expected (no Hevy Pro)
+   hevy_strava: ok             ← your gym workouts, read from Strava
    macrofactor: ok
    ```
+   Strava only allows about 100 requests per 15 minutes, so the first sync fetches your most recent 80 workouts. The rest (you have ~130) arrive on the next scheduled run 3 hours later, or run the workflow again after 15 minutes. After that, each new workout is fetched once.
    Any `error` line names the problem. See **Troubleshooting** at the bottom. The site still deploys as long as at least one source works.
 
 ### Step 14: Find your site's address
@@ -267,7 +273,9 @@ Without this, the site still refreshes every 3 hours. This makes the **Sync** bu
 | Site says **Not configured** | `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` or `ALLOWED_EMAIL` secret missing | Add them (Steps 8, 19), then rerun **Build report** |
 | Site says **Forbidden** after signing in | The email you signed in with isn't `ALLOWED_EMAIL`, or the AUD tag is wrong | Check both secrets; the AUD must come from *this* app (Step 18) |
 | Dashboard shows without signing in | Access isn't covering the main address | Step 17: remove the `*` from the domain |
-| `hevy: error … 401` or `403` | Wrong key, or Hevy Pro has lapsed | Generate a new key (Step 5), update the secret |
+| No gym data / `hevy_strava: ok` with `workouts: 0` | Hevy → Strava sync is off, or workouts are private-only to Hevy | Step 5: check Hevy → Settings → Integrations → Strava |
+| `hevy_strava: skipped` | Strava itself failed that run | Fix the `strava:` error first |
+| An exercise lands on the wrong muscle in the body map | The muscle is guessed from the exercise name | Add a rule in `backend/muscles.py` (or ask Claude) |
 | `coros: error … login failed` | Wrong password or wrong region server | Check login at t.coros.com; try variable `COROS_API_HOST` = `teamapi.coros.com` |
 | `coros: ok` but no HRV/sleep | COROS's unofficial daily endpoint didn't return those fields for your account | Activities still work. Tell Claude and the parser can be adjusted |
 | `strava: error … not connected` | Strava step not done or failed | Redo Steps 11–12 |

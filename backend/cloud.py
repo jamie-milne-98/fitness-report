@@ -52,6 +52,11 @@ def build() -> int:
         with db.session() as c:
             db.kv_set(c, "strava.token", strava_tok)
 
+    # Hevy-via-Strava: workouts already parsed are cached in KV so each is fetched from Strava only once
+    hevy_cache = _kv("GET", "hevy_strava_cache") or {}
+    with db.session() as c:
+        db.kv_set(c, "hevy_strava.cache", hevy_cache)
+
     results = run_sync()
     for name, r in results.items():
         print(f"{name}: {r['status']}" + (f" ({r['error']})" if r.get("error") else ""))
@@ -65,6 +70,10 @@ def build() -> int:
             c.execute("INSERT INTO soreness(id, date, region, side, level, kind, note, created_at) VALUES (?,?,?,?,?,?,?,?)",
                       (s["id"], s["date"], s["region"], s.get("side", "both"), s["level"], s.get("kind", "doms"),
                        s.get("note"), s.get("created_at")))
+    with db.session() as c:
+        new_cache = db.kv_get(c, "hevy_strava.cache") or {}
+    if new_cache != hevy_cache:
+        _kv("PUT", "hevy_strava_cache", new_cache)
     if new_tok and new_tok != strava_tok:
         _kv("PUT", "strava_token", new_tok)
 

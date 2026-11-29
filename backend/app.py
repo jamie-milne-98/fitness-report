@@ -16,14 +16,16 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 from . import db, metrics  # noqa: E402
-from .sources import coros, hevy, macrofactor, strava  # noqa: E402
+from .sources import coros, hevy, hevy_strava, macrofactor, strava  # noqa: E402
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
-SOURCES = {"coros": coros, "strava": strava, "hevy": hevy, "macrofactor": macrofactor}
+# order matters: hevy_strava reads the Strava activities that strava.sync() just stored
+SOURCES = {"coros": coros, "strava": strava, "hevy": hevy, "hevy_strava": hevy_strava, "macrofactor": macrofactor}
 REQUIRED_ENV = {
     "coros": ["COROS_EMAIL", "COROS_PASSWORD"],
     "strava": ["STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET"],
     "hevy": ["HEVY_API_KEY"],
+    "hevy_strava": ["STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET"],
     "macrofactor": ["MACROFACTOR_EMAIL", "MACROFACTOR_PASSWORD"],
 }
 
@@ -34,6 +36,8 @@ _sync_lock = threading.Lock()
 
 
 def configured(name: str) -> bool:
+    if name == "hevy_strava" and os.getenv("HEVY_API_KEY"):
+        return False  # official Hevy API (Pro) takes over when a key is set
     return all(os.getenv(k) for k in REQUIRED_ENV[name])
 
 
@@ -51,6 +55,9 @@ def run_sync(names=None) -> dict:
         for name in names or SOURCES:
             if not configured(name):
                 results[name] = {"status": "not configured"}
+                continue
+            if name == "hevy_strava" and results.get("strava", {}).get("status") == "error":
+                results[name] = {"status": "skipped", "error": "Strava sync failed"}
                 continue
             try:
                 results[name] = {"status": "ok", **SOURCES[name].sync()}
