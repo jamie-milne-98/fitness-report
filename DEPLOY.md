@@ -201,20 +201,24 @@ You won't be asked to choose a team name. Cloudflare creates one automatically.
 **One-time PIN** (a code emailed to you) is on by default. Only if Step 21 doesn't offer an email code: go to **Settings → Authentication**, or **Integrations → Identity providers** on some layouts → **Login methods** → **Add** → **One-time PIN** → **Save**.
 
 ### Step 17: Create the login screen (start from the Pages project)
-The usual *Create application* screen only offers domains you own, and `pages.dev` isn't one, so start from the Pages project instead:
-1. Main Cloudflare dashboard → **Workers & Pages** → **fitness-report** → **Settings**.
-2. Find **Access policy** → **Enable access policy**. This creates an Access application covering preview addresses (`*.fitness-report-ei5.pages.dev`).
-3. Go to **Cloudflare One** → **Access controls** → **Applications** → open the new application (named after the project).
-4. Under **public hostname / application domain**: change `*.fitness-report-ei5.pages.dev` to **`fitness-report-ei5.pages.dev`** (delete the `*` and the dot). This protects your main address.
-   - If there's an option to **add another hostname**, add `*.fitness-report-ei5.pages.dev` too. If not, skip it; the site's own check still blocks preview addresses.
-5. **Session duration:** **1 month**, so your phone isn't asked every day.
-6. **Policies** (tab or section in the app): make sure there's exactly one rule:
+The usual *Create application* screen only offers domains you own, and `pages.dev` isn't one, so start from the Pages project instead.
+
+**17a. Pages project settings**: main Cloudflare dashboard → **Workers & Pages** → **fitness-report** → **Settings**:
+1. **Runtime → Fail open/closed**: click ✏️ → choose **Fail closed** → save. *(With "Fail open", if the site's code ever errors or hits the free daily limit, Cloudflare serves the page without the built-in login check. Closed means it shows an error instead.)*
+2. **General → Preview access** → click **Restrict previews** → confirm. This creates an Access application, but only for preview addresses (`*.fitness-report-ei5.pages.dev`). As the card says, the main address is managed in Zero Trust. That's 17b.
+
+**17b. Extend it to your main address**: **Cloudflare One / Zero Trust** → **Access controls** → **Applications**:
+1. Open the application that was just created (named after `fitness-report`) → **Edit** / **Configure**.
+2. In the **hostname / application domain** section, change `*.fitness-report-ei5.pages.dev` to **`fitness-report-ei5.pages.dev`**: clear the `*` subdomain box, or delete the `*.` if it's one field.
+   - If there's an **Add hostname/domain** button, add `*.fitness-report-ei5.pages.dev` back as a second entry so previews stay protected too. If not, skip it; the site's own check still blocks preview addresses.
+3. **Session duration:** **1 month**, so your phone isn't asked every day.
+4. **Policies** (tab or section): exactly one rule:
    - **Action:** Allow
    - **Include** → **Emails** → your **ALLOWED_EMAIL**
    - Remove anything else, e.g. *Everyone*, an email domain, or a "login methods" group.
-7. **Save**.
+5. **Save**.
 
-*No **Access policy** option in the Pages project settings?* Take a screenshot of that Settings page and ask Claude; Cloudflare moves this occasionally.
+*Can't edit the hostname, or the screens look different?* Screenshot the application's edit page and ask Claude.
 
 ### Step 18: Copy the application's AUD tag
 Cloudflare One → **Access controls** → **Applications** → your app → **Overview** / **Basic information** → copy **Application Audience (AUD) Tag** (a long hex string). Save as **ACCESS_AUD**.
@@ -232,7 +236,7 @@ Actions → **Build report** → **Run workflow**. Wait for the green tick.
 2. Open the address in a **private/incognito window** → you should get the sign-in page, *not* the dashboard. ✅
 3. In that private window, enter a **different** email → it should be refused (no code arrives, or "access denied"). ✅
 
-If step 2 shows your dashboard without asking you to sign in, **stop**. Re-check Step 17.4 (the `*` probably wasn't removed). Don't worry if you see **"Forbidden"** or **"Not configured"** instead: that's the site's own lock working while Access is being set up.
+If step 2 shows your dashboard without asking you to sign in, **stop**. Re-check Step 17b.2 (the `*` probably wasn't removed). Don't worry if you see **"Forbidden"** or **"Not configured"** instead: that's the site's own lock working while Access is being set up.
 
 ---
 
