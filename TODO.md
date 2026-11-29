@@ -63,6 +63,10 @@ Ideas for the Training Report, roughly in priority order. Tick items off as they
 - [ ] **HRV-guided suggestion:** a daily "go hard / keep easy / rest" based on HRV vs baseline, form and soreness
 - [ ] **Injury and soreness trends:** which regions keep coming back, and what training preceded them
 - [ ] **Weekly summary** pushed to my phone or email (Sunday evening)
+- [ ] **Food assessment and calorie reduction:**
+  - [ ] Flag foods that are bad for me (high fat, e.g. a high share of calories from fat), with how often I eat them and how many calories they add
+  - [ ] Suggest ways to cut calories: lower-fat swaps, smaller portions of the worst offenders, and the days or meals where I tend to overeat
+  - [ ] Note: the MacroFactor export only has daily totals, so per-food flags need my own food logging (section 1); until then, work from daily fat and calorie totals
 - [ ] Hevy RPE and real warm-up flags (needs Hevy Pro; the code switches over automatically when a key is added)
 - [ ] Changes from my review of dashboard v2 (to add tomorrow)
 
