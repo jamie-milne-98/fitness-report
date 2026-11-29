@@ -216,7 +216,7 @@
     const mode = state.bodyMode, D = state.data;
     const mult = mode === "volume28" ? 4 : 1;
     const sets = mode === "volume28" ? D.muscle_sets_28d : D.muscle_sets_7d;
-    const tip = $("#tip") || Object.assign(document.body.appendChild(document.createElement("div")), { id: "tip", className: "tip", hidden: true });
+    const tip = getTip();
     BodyMap.render($("#bodymap"), {
       fill: (r, s) => {
         if (mode === "soreness") { const v = sorenessNow(r, s); return HOT()[v <= 0 ? 0 : Math.min(6, Math.ceil(v / 10 * 6))]; }
@@ -224,7 +224,7 @@
       },
       pain: painFlag,
       selected: state.selected,
-      onSelect: (region, side) => { state.selected = { region, side }; renderBody(); },
+      onSelect: (region, side) => { hideTip(); state.selected = { region, side }; renderBody(); },
       tooltip: (ev, r, s) => {
         if (!ev) { tip.hidden = true; return; }
         const name = (BodyMap.PAIRED.has(r) ? s + " " : "") + BodyMap.LABELS[r].toLowerCase();
@@ -468,7 +468,7 @@
     s += "</svg>";
     const legend = `<div class="legend-ramp" style="justify-content:flex-start">rest ${seq.map((c) => `<i style="background:${c}"></i>`).join("")} hardest days</div>`;
     $("#calendar").innerHTML = s + legend;
-    const tip = $("#tip");
+    const tip = getTip();
     $("#calendar").querySelectorAll("rect").forEach((r) => {
       r.addEventListener("mousemove", (ev) => {
         const d = by[r.dataset.d] || {};
@@ -680,6 +680,17 @@
       [["calories", "Calories", "kcal"], ["protein", "Protein", "g"], ["carbs", "Carbs", "g"], ["fat", "Fat", "g"]].map(([k, l, u]) =>
         `<tr><td>${l}</td>${cols.map((c) => `<td class="num">${G[c][k] == null ? "–" : fmt(G[c][k]) + " " + u}</td>`).join("")}</tr>`).join("")}</tbody>`;
   }
+
+  // ---------- floating tooltip (body map + calendar) ----------
+  // On touch screens there's no "mouse leave", so the tooltip must also close on scroll and on any other tap.
+  function getTip() {
+    return $("#tip") || Object.assign(document.body.appendChild(document.createElement("div")), { id: "tip", className: "tip", hidden: true });
+  }
+  function hideTip() { const t = $("#tip"); if (t) t.hidden = true; }
+  window.addEventListener("scroll", hideTip, { passive: true, capture: true });  // capture: also scrolling tables/panels
+  window.addEventListener("resize", hideTip);
+  document.addEventListener("pointerdown", (ev) => { if (!ev.target.closest(".rg, #calendar rect")) hideTip(); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") hideTip(); });
 
   // ---------- controls ----------
   $("#range").addEventListener("click", (ev) => {
