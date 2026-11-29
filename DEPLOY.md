@@ -238,7 +238,10 @@ Actions → **Build report** → **Run workflow**. Wait for the green tick.
 ### Step 21: Test the lock (don't skip this)
 1. Open `https://fitness-report-ei5.pages.dev`. You get a **Cloudflare sign-in page** → enter your email → type the code from your inbox → the dashboard loads. ✅
 2. Open the address in a **private/incognito window** → you should get the sign-in page, *not* the dashboard. ✅
-3. In that private window, enter a **different** email → it should be refused (no code arrives, or "access denied"). ✅
+3. In that private window, enter a **different email that you own** (so you can check its inbox).
+   - Cloudflare will still say *"A code has been emailed to …"*. **That's normal.** It shows this for every address so strangers can't discover which emails are allowed.
+   - The real test: **no email should arrive** in that inbox (check spam, wait 2–3 minutes). ✅
+   - If a code *does* arrive, the policy is too broad. Open it and remove everything except **Include → Emails → your email** (watch for *Everyone* or an email domain like `gmail.com`). Even then, the site's own check would answer **Forbidden** to any email other than `ALLOWED_EMAIL`, but fix the policy anyway.
 
 If step 2 shows your dashboard without asking you to sign in, **stop**. Re-check Step 17b.2 (the `*` probably wasn't removed). Don't worry if you see **"Forbidden"** or **"Not configured"** instead: that's the site's own lock working while Access is being set up.
 
