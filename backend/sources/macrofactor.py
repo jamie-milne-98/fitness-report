@@ -30,6 +30,12 @@ def _sign_in() -> tuple[str, str]:
         raise RuntimeError("MACROFACTOR_EMAIL / MACROFACTOR_PASSWORD are not set")
     r = httpx.post(f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={FIREBASE_WEB_API_KEY}",
                    json={"email": email, "password": pwd, "returnSecureToken": True}, timeout=30)
+    if r.status_code == 403 and "APP_BLOCKED" in r.text:
+        raise RuntimeError("MacroFactor now only accepts sign-ins from its own app, so this unofficial "
+                           "connection no longer works. Remove the MACROFACTOR_* secrets to silence this.")
+    if r.status_code == 400:
+        msg = (r.json().get("error") or {}).get("message", "")
+        raise RuntimeError(f"MacroFactor sign-in refused: {msg} (check email/password)")
     r.raise_for_status()
     j = r.json()
     with db.session() as c:
