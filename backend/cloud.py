@@ -82,6 +82,22 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "build":
         sys.exit(build())
+    elif cmd == "strava-exchange":
+        # One-time Strava connection from GitHub Actions: swap the browser code for tokens, store them in KV.
+        from .sources import strava
+        code = os.getenv("STRAVA_AUTH_CODE", "").strip()
+        if "code=" in code:  # accept the whole redirected URL too
+            code = code.split("code=", 1)[1].split("&", 1)[0]
+        if not code:
+            sys.exit("STRAVA_AUTH_CODE is empty")
+        db.init()
+        strava.exchange_code(code)
+        with db.session() as c:
+            tok = db.kv_get(c, "strava.token")
+            athlete = db.kv_get(c, "strava.athlete") or {}
+        if _kv("PUT", "strava_token", tok) is None and not os.getenv("KV_NAMESPACE_ID"):
+            sys.exit("Cloudflare KV settings missing; token not stored")
+        print(f"Strava connected for athlete {athlete.get('firstname', '')}. Token stored in Cloudflare KV.")
     elif cmd == "strava-token":
         db.init()
         with db.session() as c:

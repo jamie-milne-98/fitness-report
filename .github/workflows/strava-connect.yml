@@ -1,0 +1,35 @@
+# One-time: exchanges the code from Strava's approval page for tokens and stores them in Cloudflare KV.
+# Nothing sensitive is printed. The code itself is single-use and expires within minutes.
+name: Connect Strava
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: "The code= value from the localhost address Strava sent you to (or paste the whole address)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  connect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Exchange code and store token
+        env:
+          STRAVA_AUTH_CODE: ${{ inputs.code }}
+          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
+          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KV_NAMESPACE_ID: ${{ secrets.KV_NAMESPACE_ID }}
+        run: |
+          echo "::add-mask::$STRAVA_AUTH_CODE"
+          python -m backend.cloud strava-exchange

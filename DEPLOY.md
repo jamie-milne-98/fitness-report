@@ -1,106 +1,281 @@
-# Put the report on your phone (free, private)
+# Put the report on your phone: step-by-step
 
-```
-GitHub Actions (every 3 h)  ──sync──▶  COROS · Strava · Hevy · MacroFactor
-        │ builds the page
-        ▼
-Cloudflare Pages  ◀── Cloudflare Access (only your email, one-time code)
-        │                + a built-in check that refuses everything if Access is off
-        ▼
-Your phone: "Add to Home Screen". Soreness you log is saved in Cloudflare KV.
-```
+**Result:** a private web page at an address like `https://fitness-report.pages.dev`.
+- It asks for your email and sends a one-time code. Only your email gets in.
+- It refreshes itself from COROS, Strava, Hevy and MacroFactor every 3 hours.
+- It sits on your home screen like an app.
 
-Everything here is on free plans: GitHub private repo + 2,000 Actions minutes a month (this uses about 500), Cloudflare Pages, Workers KV, and Zero Trust Free (up to 50 users). Cloudflare may ask for a payment card when you pick the Zero Trust Free plan. It isn't charged on that plan.
+**Cost:** £0 (GitHub Free and Cloudflare Free plans).
 
-**Where your credentials live:** only in encrypted GitHub Actions secrets and Cloudflare's encrypted project settings. They never go in the repository: `.env`, `data/`, `wrangler.toml` and `site/` are all git-ignored, and the workflow prints no secrets. Keep the repository **private** anyway, because your training data is personal.
+**Time:** about 40 minutes. Do it on a computer, not your phone; there's a lot of copying and pasting.
 
----
+**Your repository:** https://github.com/jamie-milne-98/fitness-report (private, so keep it that way)
 
-## 1. Cloudflare API token
-
-Cloudflare dashboard → My Profile → **API Tokens** → Create Token → *Custom token*:
-- Account → **Cloudflare Pages** → Edit
-- Account → **Workers KV Storage** → Edit
-
-Also copy your **Account ID** (dashboard home → right-hand side, or the URL).
-
-The KV namespace `fitness-report` already exists. Its ID is `cff173c2518d44acb57312cbc302e42c`.
-
-## 2. Strava refresh token (one time)
-
-On your computer:
-
-```bash
-./run.sh
-```
-
-1. Put `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` in `.env` (callback domain `localhost` in your Strava app).
-2. Open http://localhost:8000/auth/strava and approve.
-3. Print the token to copy into the next step:
-
-```bash
-python -m backend.cloud strava-token
-```
-
-After that the cloud job keeps the latest token in KV itself (Strava rotates them).
-
-## 3. GitHub secrets
-
-Repository → Settings → Secrets and variables → Actions → **New repository secret**:
-
-| Secret | Value |
-|---|---|
-| `CLOUDFLARE_API_TOKEN` | from step 1 |
-| `CLOUDFLARE_ACCOUNT_ID` | from step 1 |
-| `KV_NAMESPACE_ID` | `cff173c2518d44acb57312cbc302e42c` |
-| `HEVY_API_KEY` | hevy.com → Settings → Developer (Hevy Pro) |
-| `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` | strava.com/settings/api |
-| `STRAVA_REFRESH_TOKEN` | from step 2 |
-| `COROS_EMAIL`, `COROS_PASSWORD` | your COROS login |
-| `MACROFACTOR_EMAIL`, `MACROFACTOR_PASSWORD` | your MacroFactor login |
-| `ALLOWED_EMAIL` | the one email allowed to view the site |
-
-Optional **Variables** tab (not secret): `COROS_API_HOST` (default `teameuapi.coros.com`; US accounts use `teamapi.coros.com`), `TZ_NAME` (default `Europe/London`), `MAX_HR`, `REST_HR`.
-
-## 4. First run
-
-Actions tab → **Build report** → Run workflow. This creates the Cloudflare Pages project and deploys it.
-
-Then open Cloudflare → Workers & Pages → `fitness-report` to see its address, e.g. `fitness-report.pages.dev`. If that name was taken, it will have a suffix. **The site answers "Not configured" (503) until step 5 is done.** This is deliberate: it fails closed.
-
-## 5. Lock it to you (Cloudflare Access)
-
-Cloudflare dashboard → **Zero Trust**:
-1. Pick a team name and the **Free** plan.
-2. Settings → Authentication: make sure **One-time PIN** is enabled (it emails you a code; no password to manage).
-3. Access → Applications → **Add an application** → *Self-hosted*:
-   - Application domain: `fitness-report.pages.dev`. Add a second domain `*.fitness-report.pages.dev` to cover preview URLs. Use your actual subdomain from step 4.
-   - Session duration: **1 month**, so your phone isn't asked every day.
-   - Policy: Action **Allow**, Include → **Emails** → your email.
-4. Open the application → Overview → copy the **Application Audience (AUD) Tag**.
-
-Add two more GitHub secrets:
-
-| Secret | Value |
-|---|---|
-| `ACCESS_TEAM_DOMAIN` | `<your-team>.cloudflareaccess.com` |
-| `ACCESS_AUD` | the AUD tag |
-
-Run the workflow again. Now open the site: you'll get a Cloudflare login page, enter your email, then type the code that's emailed to you.
-
-**Check that it's locked:** open the address in a private window, or on someone else's phone. You should get the Cloudflare login, and a code sent to any other email address should be refused.
-
-## 6. On your phone
-
-Open the site in Safari (iPhone) → Share → **Add to Home Screen**. On Android, use Chrome → ⋮ → **Add to Home screen**. It opens full-screen like an app.
-
-## 7. Optional: "Sync" button on the site
-
-GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate. Limit it to this repository only, with Permissions → **Actions: Read and write**. Save it as the GitHub secret `GH_DISPATCH_TOKEN`. Without it, the site still refreshes every 3 hours and the button shows "not configured".
+> **Golden rule:** passwords and keys only ever go into the two **Secrets** screens described below (GitHub → Settings → Secrets, and Cloudflare). Never paste them into a file in the repository, an issue, or a commit.
 
 ---
 
-**Notes**
-- Soreness you log on the site shows on the map immediately. It counts towards readiness and insights after the next 3-hourly rebuild.
-- If one source fails (e.g. COROS changes its unofficial API), the others still update and the error appears in the page footer. If *every* source fails, the previous version stays up.
-- To rotate a password: change it in the app, then update the GitHub secret. Nothing else stores it.
+## Before you start: have these ready
+
+- [ ] Cloudflare account (you already have one; the storage space for soreness is already created in it)
+- [ ] GitHub account (`jamie-milne-98`)
+- [ ] **Hevy Pro** (the Hevy API only works with Pro)
+- [ ] Your COROS login (email + password)
+- [ ] Your MacroFactor login (email + password, see Step 4)
+- [ ] Your Strava login
+
+Open a notes app or text file on your computer to hold values **temporarily** while you work. **Delete it when you've finished.** Each time this guide says *"save as **NAME**"*, write the NAME and the value there.
+
+---
+
+## Part A: Cloudflare (10 min)
+
+### Step 1: Find your Cloudflare Account ID
+1. Go to https://dash.cloudflare.com and log in.
+2. In the left menu, click **Workers & Pages**.
+3. On the right-hand side of that page you'll see **Account ID** with a copy button.
+   - It's also the long string in the browser address bar: `dash.cloudflare.com/`**`<this part>`**`/...`
+4. Copy it and save as **CLOUDFLARE_ACCOUNT_ID**.
+
+### Step 2: Create a Cloudflare API token
+This lets GitHub upload the site and read/write the soreness storage, and nothing else.
+1. Top-right of the Cloudflare dashboard: click the **person icon** → **My Profile**.
+2. Left menu: **API Tokens** → **Create Token**.
+3. Scroll to the bottom: **Create Custom Token** → **Get started**.
+4. **Token name:** `fitness-report GitHub`
+5. **Permissions**. Add two rows, using **+ Add more** for the second:
+
+   | 1st dropdown | 2nd dropdown | 3rd dropdown |
+   |---|---|---|
+   | Account | Cloudflare Pages | Edit |
+   | Account | Workers KV Storage | Edit |
+
+6. **Account Resources:** Include → *your account*.
+7. Leave everything else as it is → **Continue to summary** → **Create Token**.
+8. **Copy the token now.** Cloudflare only shows it once. Save as **CLOUDFLARE_API_TOKEN**.
+
+### Step 3: Storage ID (already done)
+I created the soreness storage (a "KV namespace" called `fitness-report`) in your account. Save this as **KV_NAMESPACE_ID**:
+```
+cff173c2518d44acb57312cbc302e42c
+```
+(You can see it under Workers & Pages → **KV** in the left menu, under Storage & Databases.)
+
+---
+
+## Part B: Collect your app keys (10 min)
+
+### Step 4: MacroFactor
+- If you sign in to MacroFactor with **email + password**: save them as **MACROFACTOR_EMAIL** and **MACROFACTOR_PASSWORD**.
+- If you sign in with **Apple or Google**, you don't have a password yet. In the MacroFactor app, go to the account/settings screen and add a password to your account. Then save the email and new password as above.
+
+### Step 5: Hevy
+1. Go to https://hevy.com/settings?developer (log in if asked).
+2. Click **Generate API key** (needs Hevy Pro).
+3. Save as **HEVY_API_KEY**.
+
+### Step 6: COROS
+1. Save your COROS login as **COROS_EMAIL** and **COROS_PASSWORD**.
+2. Check it works by logging in at https://t.coros.com (COROS Training Hub).
+3. Your account is UK-based, so the default server (Europe) is right and you don't need to set anything else.
+
+### Step 7: Create a Strava "app"
+Strava makes you register a small app to get API access. It's free and takes 2 minutes.
+1. Go to https://www.strava.com/settings/api
+2. Fill in:
+   - **Application Name:** `Fitness Report`
+   - **Category:** `Visualizer`
+   - **Website:** `http://localhost`
+   - **Authorization Callback Domain:** `localhost` ← must be exactly this
+3. Agree to the terms → **Create**. It will ask for an icon: upload any image (e.g. `frontend/pwa/icon-512.png` from this repo).
+4. On the app page, copy:
+   - **Client ID** → save as **STRAVA_CLIENT_ID**
+   - **Client Secret** (click *show*) → save as **STRAVA_CLIENT_SECRET**
+
+### Step 8: Decide the allowed email
+This is the **only** email that will be able to open the site. Save it as **ALLOWED_EMAIL**.
+
+---
+
+## Part C: Put everything into GitHub Secrets (5 min)
+
+### Step 9: Add repository secrets
+1. Open https://github.com/jamie-milne-98/fitness-report/settings/secrets/actions
+2. Make sure the **Secrets** tab is selected.
+3. For each row below: click **New repository secret**, type the **Name** exactly as shown (capitals and underscores matter), paste the value, then click **Add secret**.
+
+- [ ] `CLOUDFLARE_ACCOUNT_ID`
+- [ ] `CLOUDFLARE_API_TOKEN`
+- [ ] `KV_NAMESPACE_ID`
+- [ ] `HEVY_API_KEY`
+- [ ] `COROS_EMAIL`
+- [ ] `COROS_PASSWORD`
+- [ ] `MACROFACTOR_EMAIL`
+- [ ] `MACROFACTOR_PASSWORD`
+- [ ] `STRAVA_CLIENT_ID`
+- [ ] `STRAVA_CLIENT_SECRET`
+- [ ] `ALLOWED_EMAIL`
+
+Once saved, GitHub never shows a secret's value again, not even to you. That's normal. To change one, click it and choose **Update**.
+
+### Step 10: Optional settings (Variables, not secrets)
+These aren't private. Only add them if you want to change the defaults. Same page → **Variables** tab → **New repository variable**:
+
+| Name | Default if you skip it | Why you might change it |
+|---|---|---|
+| `MAX_HR` | `190` | Set your real max heart rate for better load and intensity numbers |
+| `REST_HR` | median of your COROS resting HR | Usually leave it |
+| `TZ_NAME` | `Europe/London` | Only if you move time zone |
+| `COROS_API_HOST` | `teameuapi.coros.com` | Only if COROS login fails (try `teamapi.coros.com`) |
+
+---
+
+## Part D: Connect Strava (3 min, no laptop setup needed)
+
+### Step 11: Approve the app in Strava
+1. Copy this address, replace `YOUR_CLIENT_ID` with your **STRAVA_CLIENT_ID**, and open it in your browser:
+   ```
+   https://www.strava.com/oauth/authorize?client_id=YOUR_CLIENT_ID&response_type=code&redirect_uri=http://localhost&approval_prompt=force&scope=read,activity:read_all,profile:read_all
+   ```
+2. Click **Authorize**.
+3. The browser goes to an address starting `http://localhost/?state=&code=...` and shows **"This site can't be reached"**. **That's expected.**
+4. Copy the **whole address** from the address bar.
+
+### Step 12: Hand the code to GitHub (within a few minutes, because the code expires)
+1. Open https://github.com/jamie-milne-98/fitness-report/actions
+2. Left list: **Connect Strava** → **Run workflow** (grey button on the right).
+3. Paste the address from Step 11 into the box → **Run workflow**.
+4. Refresh after ~30 seconds. Look for a **green tick**. If you click into the run, the last step says *"Strava connected for athlete …"*.
+   - **Red cross?** The code probably expired or was already used. Repeat Steps 11–12.
+
+The Strava token is now stored in Cloudflare and renews itself. You never handle it.
+
+---
+
+## Part E: First build (5 min)
+
+### Step 13: Run the main workflow
+1. https://github.com/jamie-milne-98/fitness-report/actions → left list **Build report** → **Run workflow** → **Run workflow**.
+2. Wait 2–3 minutes for a **green tick**.
+3. Click the run → **build** → open the step **Sync sources and build site**. You'll see one line per source:
+   ```
+   coros: ok
+   strava: ok
+   hevy: ok
+   macrofactor: ok
+   ```
+   Any `error` line names the problem. See **Troubleshooting** at the bottom. The site still deploys as long as at least one source works.
+
+### Step 14: Find your site's address
+1. Cloudflare dashboard → **Workers & Pages** → click **fitness-report**.
+2. Note the address, normally `fitness-report.pages.dev`. If that name was already taken by someone else, it has extra letters, e.g. `fitness-report-4xk.pages.dev`. Use *your* address from here on.
+3. Open it. You should see **"Not configured: Cloudflare Access settings are missing."**
+
+   **That's correct.** The site refuses to show anything until the login in Part F is set up.
+
+---
+
+## Part F: Lock it to your email (10 min)
+
+### Step 15: Turn on Cloudflare Zero Trust (one time)
+1. Cloudflare dashboard → left menu **Zero Trust**.
+2. If it's your first time:
+   - pick a **team name**, e.g. `jamie-fitness` (this becomes `jamie-fitness.cloudflareaccess.com`)
+   - choose the **Free** plan
+   - it may ask for a card; the Free plan is £0 for up to 50 users
+3. Save `<your-team-name>.cloudflareaccess.com` as **ACCESS_TEAM_DOMAIN**.
+   - Forgot it? Zero Trust → **Settings** → **Custom Pages**. It's shown as *Team domain*.
+
+### Step 16: Check the email-code login is on
+Zero Trust → **Settings** → **Authentication** → under *Login methods* you should see **One-time PIN**. If it's missing: **Add new** → **One-time PIN** → **Save**.
+
+### Step 17: Create the login screen for your site
+The easiest route is from the Pages project:
+1. Cloudflare dashboard → **Workers & Pages** → **fitness-report** → **Settings** tab.
+2. Find **Access policy** → **Enable access policy** (or **Manage**).
+
+   This creates an Access application that protects *preview* addresses (`*.fitness-report.pages.dev`). Now extend it to the main address:
+
+3. Click **Manage**. This takes you to Zero Trust → Access → Applications → your app → **Configure**/**Edit**.
+4. Under **Application domain / public hostname**, you'll see subdomain `*` and domain `fitness-report.pages.dev`.
+   - **Delete the `*`**, so it reads just `fitness-report.pages.dev` (use your real address from Step 14).
+   - If there's an **Add domain** button, add a second one with `*` so preview addresses stay covered too. If there isn't, skip it; the site's own check blocks preview addresses anyway.
+5. **Session duration:** set **1 month**, so your phone doesn't ask for a code every day.
+6. **Policies** tab: open the policy (or **Add a policy**) and make it:
+   - **Action:** Allow
+   - **Include** → **Emails** → your **ALLOWED_EMAIL**
+   - Remove any other Include rules, e.g. "Everyone" or an email domain.
+7. **Save**.
+
+### Step 18: Copy the application's AUD tag
+Zero Trust → **Access** → **Applications** → click your app → on the **Overview** (or Basic information) tab, copy **Application Audience (AUD) Tag**, a long hex string. Save as **ACCESS_AUD**.
+
+### Step 19: Add the last two secrets to GitHub
+https://github.com/jamie-milne-98/fitness-report/settings/secrets/actions → **New repository secret**:
+- [ ] `ACCESS_TEAM_DOMAIN`, e.g. `jamie-fitness.cloudflareaccess.com` (no `https://`)
+- [ ] `ACCESS_AUD`
+
+### Step 20: Rebuild
+Actions → **Build report** → **Run workflow**. Wait for the green tick.
+
+### Step 21: Test the lock (don't skip this)
+1. Open your site address. You get a **Cloudflare sign-in page** → enter your email → type the code from your inbox → the dashboard loads. ✅
+2. Open the address in a **private/incognito window** → you should get the sign-in page, *not* the dashboard. ✅
+3. In that private window, enter a **different** email → it should be refused (no code arrives, or "access denied"). ✅
+
+If step 2 shows your dashboard without asking you to sign in, **stop**. Re-check Step 17 (the `*` probably wasn't removed).
+
+---
+
+## Part G: On your phone (2 min)
+
+### Step 22: Add to home screen
+- **iPhone:** open the address in **Safari** → sign in with the email code → tap **Share** (square with arrow) → **Add to Home Screen** → **Add**.
+- **Android:** open in **Chrome** → sign in → **⋮** menu → **Add to Home screen**.
+
+It opens full-screen. You'll be asked for an email code about once a month.
+
+---
+
+## Part H: Optional "Sync" button on the site (5 min)
+
+Without this, the site still refreshes every 3 hours. This makes the **Sync** button start a refresh straight away.
+
+1. GitHub → your profile picture → **Settings** → bottom of left menu **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+2. Fill in:
+   - **Name:** `fitness-report sync`
+   - **Expiration:** 1 year (put a reminder in your calendar)
+   - **Repository access:** **Only select repositories** → `fitness-report`
+   - **Permissions** → Repository permissions → **Actions** → **Read and write**. Leave everything else at *No access*.
+3. **Generate token** → copy it.
+4. Add it as a repository secret named `GH_DISPATCH_TOKEN` (same Secrets page as before).
+5. Run **Build report** once more so the site picks it up.
+
+---
+
+## You're done: clean up
+- [ ] **Delete the temporary notes file** with your keys in it.
+- [ ] Bookmark https://github.com/jamie-milne-98/fitness-report/actions. That's where you'll see if a sync breaks.
+- [ ] Optional: GitHub emails you when a scheduled run fails. Leave that on.
+
+---
+
+## Troubleshooting
+
+| You see | Meaning | Fix |
+|---|---|---|
+| Site says **Not configured** | `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` or `ALLOWED_EMAIL` secret missing | Add them (Steps 8, 19), then rerun **Build report** |
+| Site says **Forbidden** after signing in | The email you signed in with isn't `ALLOWED_EMAIL`, or the AUD tag is wrong | Check both secrets; the AUD must come from *this* app (Step 18) |
+| Dashboard shows without signing in | Access isn't covering the main address | Step 17: remove the `*` from the domain |
+| `hevy: error … 401` or `403` | Wrong key, or Hevy Pro has lapsed | Generate a new key (Step 5), update the secret |
+| `coros: error … login failed` | Wrong password or wrong region server | Check login at t.coros.com; try variable `COROS_API_HOST` = `teamapi.coros.com` |
+| `coros: ok` but no HRV/sleep | COROS's unofficial daily endpoint didn't return those fields for your account | Activities still work. Tell Claude and the parser can be adjusted |
+| `strava: error … not connected` | Strava step not done or failed | Redo Steps 11–12 |
+| `macrofactor: error … INVALID_PASSWORD` / `EMAIL_NOT_FOUND` | Wrong login, or no password set | Step 4 |
+| `Connect Strava` red cross | Code expired or already used | Redo Steps 11–12 quickly |
+| Workflow fails at **Deploy** with an auth error | Cloudflare token missing a permission | Step 2: both permission rows, set to *Edit* |
+| Soreness entries vanish | They're saved immediately; the map fades them out after ~4 days by design | See the **Soreness log** table at the bottom of the page |
+
+**Changing a password later:** change it in the app, then update the matching GitHub secret. Nothing else stores it.
+
+**Pausing everything:** Actions → **Build report** → **⋯** → **Disable workflow**.
