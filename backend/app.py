@@ -16,17 +16,17 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 from . import db, metrics  # noqa: E402
-from .sources import coros, hevy, hevy_strava, macrofactor, strava  # noqa: E402
+from .sources import coros, hevy, hevy_strava, macrofactor_export, strava  # noqa: E402
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 # order matters: hevy_strava reads the Strava activities that strava.sync() just stored
-SOURCES = {"coros": coros, "strava": strava, "hevy": hevy, "hevy_strava": hevy_strava, "macrofactor": macrofactor}
+SOURCES = {"coros": coros, "strava": strava, "hevy": hevy, "hevy_strava": hevy_strava, "macrofactor": macrofactor_export}
 REQUIRED_ENV = {
     "coros": ["COROS_EMAIL", "COROS_PASSWORD"],
     "strava": ["STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET"],
     "hevy": ["HEVY_API_KEY"],
     "hevy_strava": ["STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET"],
-    "macrofactor": ["MACROFACTOR_EMAIL", "MACROFACTOR_PASSWORD"],
+    "macrofactor": [],  # uploaded export files, no login
 }
 
 db.init()
@@ -38,6 +38,9 @@ _sync_lock = threading.Lock()
 def configured(name: str) -> bool:
     if name == "hevy_strava" and os.getenv("HEVY_API_KEY"):
         return False  # official Hevy API (Pro) takes over when a key is set
+    if name == "macrofactor":  # "configured" once at least one export has been uploaded
+        d = macrofactor_export.IMPORT_DIR
+        return d.exists() and any(d.iterdir())
     return all(os.getenv(k) for k in REQUIRED_ENV[name])
 
 
@@ -132,6 +135,22 @@ class SorenessIn(BaseModel):
     level: int = Field(ge=0, le=10)
     kind: str = "doms"
     note: str | None = None
+
+
+@app.post("/api/macrofactor")
+async def macrofactor_upload(request: Request):
+    """Body = the raw export file; X-Filename header = its name. Stored, then all uploads re-imported."""
+    name = request.headers.get("X-Filename", "export.xlsx")
+    if not name.lower().endswith((".xlsx", ".csv", ".zip")):
+        raise HTTPException(415, "Upload the MacroFactor export (.xlsx, .csv or .zip)")
+    data = await request.body()
+    if not data or len(data) > 20_000_000:
+        raise HTTPException(413, "File empty or over 20 MB")
+    days = macrofactor_export.parse(name, data)
+    if not days:
+        raise HTTPException(422, "No dated rows found. In MacroFactor use Data Export → Quick Export.")
+    macrofactor_export.save_upload(name, data)
+    return {"days": len(days), "first": min(days), "last": max(days), **run_sync(["macrofactor"])["macrofactor"]}
 
 
 @app.get("/api/soreness")

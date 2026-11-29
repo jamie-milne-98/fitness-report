@@ -50,6 +50,8 @@ h3 { font-size: 13px; margin: 0 0 6px; font-weight: 600; color: var(--ink-2); }
 .btn { border: 1px solid var(--border); background: var(--accent); color: var(--surface); border-radius: 8px; padding: 7px 14px; font: inherit; font-weight: 600; cursor: pointer; }
 .btn.ghost { background: var(--surface); color: var(--ink); }
 .btn:disabled { opacity: .5; cursor: progress; }
+.small-btn { padding: 5px 10px; font-size: 12px; display: inline-block; }
+.mf-upload { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .banner { max-width: 1232px; margin: 0 auto 8px; padding: 10px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--warning); font-size: 13px; }
 
 main { max-width: 1280px; margin: 0 auto; padding: 0 24px 24px; display: flex; flex-direction: column; gap: 16px; }

@@ -393,6 +393,12 @@
       ] }, options: o });
     };
     withTarget("calChart", "calories", "cal_target", "Calories");
+    if (daily.some((d) => d.expenditure)) {  // MacroFactor's expenditure (TDEE) estimate, when exported
+      const c = state.charts[state.charts.length - 1];
+      c.data.datasets.unshift(line("Expenditure", daily.map((d) => d.expenditure), css("--ink-2"), { borderWidth: 1.5 }));
+      c.update();
+    }
+    renderMfStatus(state.data.macrofactor_import);
     withTarget("protChart", "protein", "protein_target", "Protein");
     const o = base(); o.scales.y.beginAtZero = false; o.plugins.legend.display = true;
     chart("weightChart", { data: { labels: L, datasets: [
@@ -400,6 +406,35 @@
       line("Scale", daily.map((d) => d.weight), css("--ink-2"), { showLine: false, pointRadius: 2.5 }),
     ] }, options: o });
   }
+
+  function renderMfStatus(mf) {
+    const el = $("#mfStatus");
+    if (STATIC && !CLOUD) { $("#mfLabel").hidden = true; }
+    if (!mf) { el.textContent = "No export uploaded yet"; return; }
+    const age = Math.floor((Date.now() - new Date(mf.at)) / 86400000);
+    el.textContent = `Uploaded ${age === 0 ? "today" : age === 1 ? "yesterday" : age + " days ago"}` +
+      (mf.last_day ? ` · data to ${shortDate(mf.last_day)}` : "");
+  }
+
+  $("#mfFile").addEventListener("change", async (ev) => {
+    const file = ev.target.files[0]; ev.target.value = "";
+    if (!file) return;
+    if (!/\.(xlsx|csv|zip)$/i.test(file.name)) { banner("That isn't a MacroFactor export (.xlsx, .csv or .zip)."); return; }
+    $("#mfStatus").textContent = "Uploading…";
+    try {
+      const r = await fetch("/api/macrofactor", { method: "POST", headers: { "X-Filename": file.name }, body: file });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { banner("Upload failed: " + esc(j.error || j.detail || r.status)); renderMfStatus(state.data.macrofactor_import); return; }
+      if (CLOUD) {
+        banner(j.rebuild ? "MacroFactor export uploaded. The dashboard is rebuilding; reload in about 3 minutes."
+          : "MacroFactor export uploaded. It will appear at the next refresh (within 3 hours).");
+        $("#mfStatus").textContent = "Uploaded just now · processing";
+      } else {
+        banner(`MacroFactor export imported: ${j.days} days (${esc(j.first)} → ${esc(j.last)}).`);
+        await load(); $("#banner").hidden = false;
+      }
+    } catch (e) { banner("Upload failed: " + esc(e.message)); }
+  });
 
   // ---------- consistency calendar ----------
   function renderCalendar(all) {

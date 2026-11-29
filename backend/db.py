@@ -71,9 +71,10 @@ CREATE TABLE IF NOT EXISTS daily_health (
 
 CREATE TABLE IF NOT EXISTS nutrition (
     date TEXT PRIMARY KEY,
-    calories REAL, protein REAL, carbs REAL, fat REAL, fiber REAL, sugar REAL
+    calories REAL, protein REAL, carbs REAL, fat REAL, fiber REAL, sugar REAL,
+    cal_target REAL, protein_target REAL, expenditure REAL
 );
-CREATE TABLE IF NOT EXISTS weight (date TEXT PRIMARY KEY, weight_kg REAL, body_fat REAL);
+CREATE TABLE IF NOT EXISTS weight (date TEXT PRIMARY KEY, weight_kg REAL, body_fat REAL, trend_kg REAL);
 CREATE TABLE IF NOT EXISTS steps (date TEXT PRIMARY KEY, steps INTEGER);
 
 CREATE TABLE IF NOT EXISTS soreness (
@@ -110,9 +111,20 @@ def session():
         conn.close()
 
 
+MIGRATIONS = {  # columns added after the first release; ALTER is a no-op if they already exist
+    "nutrition": ["cal_target REAL", "protein_target REAL", "expenditure REAL"],
+    "weight": ["trend_kg REAL"],
+}
+
+
 def init() -> None:
     with session() as c:
         c.executescript(SCHEMA)
+        for table, cols in MIGRATIONS.items():
+            have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+            for col in cols:
+                if col.split()[0] not in have:
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
 
 
 def kv_get(c: sqlite3.Connection, key: str, default=None):

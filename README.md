@@ -1,6 +1,6 @@
 # Training Report
 
-A self-hosted dashboard that pulls your **COROS**, **Strava**, **Hevy** and **MacroFactor** data into one SQLite file through their APIs and shows gym, running, recovery and nutrition together. It also has a clickable body map for logging soreness and pain.
+A self-hosted dashboard that pulls your **COROS**, **Strava**, **Hevy** and **MacroFactor** data into one SQLite file (APIs where available, MacroFactor's own export file otherwise) and shows gym, running, recovery and nutrition together. It also has a clickable body map for logging soreness and pain.
 
 It doesn't depend on Claude or MCP. It runs on your machine, syncs on a schedule, and can export a single offline HTML file.
 
@@ -22,9 +22,9 @@ Open http://localhost:8000. The first run loads **demo data** so you can explore
 | **Hevy (optional, Pro)** | Official API, `api-key` header, key from hevy.com → Settings → Developer. Used automatically when `HEVY_API_KEY` is set | Adds RPE, real warm-up flags and Hevy's own muscle tags | Official |
 | **Strava** | Official API v3, OAuth. Create an app at strava.com/settings/api with callback domain `localhost`, then open **http://localhost:8000/auth/strava** once | All activities (runs, rides, walks, anything not recorded on COROS) | Official. Note Strava's API terms restrict some uses of the data; personal dashboards are fine |
 | **COROS** | **Unofficial.** COROS only offers a partner API (you have to apply). This uses the same login and endpoints as the COROS Training Hub website | Activities with COROS training load; daily resting HR, HRV, fatigue/fitness indices and VO₂max where your account exposes them | Can break without notice. Raw payloads are stored so parsing can be fixed |
-| **MacroFactor** | **Unofficial.** Python port of the read calls in the [`macro-factor-api`](https://docs.rs/crate/macro-factor-api/latest) Rust crate (Firebase sign-in, then Firestore reads). Set a password on your account in the app first | Daily calories/macros/fibre, calorie & protein targets per weekday, TDEE, scale weight & body fat, steps | Can break if MacroFactor changes its schema |
+| **MacroFactor** | **Export upload.** MacroFactor blocks sign-ins from outside its own app, so you upload its official *Quick Export* (xlsx/csv/zip) about weekly via the dashboard's Nutrition card. Columns are matched by meaning, and all uploads are merged | Daily calories/macros/fibre, calorie & protein targets, expenditure (TDEE), scale weight, body fat, steps | Official export; manual weekly step |
 
-**Why the MacroFactor client is ported to Python rather than calling the crate:** it keeps the app to one language and one process. The crate is a thin Firestore client, and its document layout (`nutrition/{year}`, `scale/{year}`, `steps/{year}` keyed by `MMDD`, plus `planner` on the user document) is mirrored exactly in `backend/sources/macrofactor.py`. After the first sign-in only a refresh token is kept (in `data/fitness.db`). You can remove the password from `.env` after that.
+**MacroFactor history:** an earlier version signed in with your MacroFactor password using a Python port of the unofficial [`macro-factor-api`](https://docs.rs/crate/macro-factor-api/latest) crate. MacroFactor now only accepts sign-ins from its own app, so that was removed in favour of the export upload. A future option is a recipe/food database of your own (see *Good next additions*).
 
 **Duplicates:** COROS usually auto-uploads to Strava, so the same run arrives twice. Sessions that start within 3 minutes of each other are merged, preferring COROS because it has training load. Strength sessions recorded on the watch are dropped when a Hevy workout starts within 30 minutes, because Hevy has the set detail.
 
@@ -44,7 +44,7 @@ Open http://localhost:8000. The first run loads **demo data** so you can explore
 9. **Aerobic efficiency**: speed per heartbeat for each run, plus a trend line. It rises as aerobic fitness improves.
 10. **Strength**: estimated 1RM trend per top lift, with best set and % change.
 11. **Recovery**: HRV, resting HR (daily + 7-day average) and sleep against 8 h.
-12. **Nutrition & body**: calories and protein against MacroFactor targets; scale weight with a smoothed trend.
+12. **Nutrition & body**: calories and protein against your MacroFactor targets, with MacroFactor's expenditure (TDEE) line; scale weight with a smoothed trend. Upload button and last-upload status on the card.
 13. Tables of recent runs and the soreness log.
 
 Everything computed rather than measured is labelled in the page footer.
@@ -67,7 +67,7 @@ backend/
   app.py            FastAPI app, sync orchestration, soreness API
   db.py             SQLite schema (data/fitness.db)
   metrics.py        load, fitness/fatigue, e1RM, muscle volume, readiness, insights
-  sources/          coros.py · strava.py · hevy.py · macrofactor.py
+  sources/          coros.py · strava.py · hevy.py · hevy_strava.py · macrofactor_export.py
   demo.py           synthetic data
   export.py         static HTML snapshot
   cloud.py          GitHub Actions build for the hosted version
@@ -77,6 +77,8 @@ frontend/           index.html · app.js · bodymap.js · styles.css · vendor/c
 ```
 
 ## Good next additions
+
+- **Your own food & recipe database** (planned): store recipes and ingredients in SQLite/KV, log meals from the dashboard, and replace the weekly MacroFactor export.
 
 - **Per-second streams** (Strava `/activities/{id}/streams`, or COROS FIT files) for true time-in-HR-zone and aerobic decoupling on long runs.
 - **Race predictions** from best efforts (Riegel formula).

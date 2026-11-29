@@ -2,7 +2,7 @@
 
 **Result:** a private web page at an address like `https://fitness-report.pages.dev`.
 - It asks for your email and sends a one-time code. Only your email gets in.
-- It refreshes itself from COROS, Strava, Hevy and MacroFactor every 3 hours.
+- It refreshes itself from COROS, Strava and Hevy every 3 hours. MacroFactor comes from an export you upload once a week (Part I).
 - It sits on your home screen like an app.
 
 **Cost:** £0 (GitHub Free and Cloudflare Free plans).
@@ -23,7 +23,7 @@
 - [ ] GitHub account (`jamie-milne-98`)
 - [ ] Hevy's **Strava integration** switched on (free, and yours already is; see Step 5)
 - [ ] Your COROS login (email + password)
-- [ ] Your MacroFactor login (email + password, see Step 4)
+- [ ] The MacroFactor app on your phone (for the weekly export, Part I)
 - [ ] Your Strava login
 
 Open a notes app or text file on your computer to hold values **temporarily** while you work. **Delete it when you've finished.** Each time this guide says *"save as **NAME**"*, write the NAME and the value there.
@@ -69,9 +69,8 @@ cff173c2518d44acb57312cbc302e42c
 
 ## Part B: Collect your app keys (10 min)
 
-### Step 4: MacroFactor
-- If you sign in to MacroFactor with **email + password**: save them as **MACROFACTOR_EMAIL** and **MACROFACTOR_PASSWORD**.
-- If you sign in with **Apple or Google**, you don't have a password yet. In the MacroFactor app, go to the account/settings screen and add a password to your account. Then save the email and new password as above.
+### Step 4: MacroFactor (nothing to collect)
+MacroFactor blocks logins from outside its own app, so there's no password to store. Instead you upload its official data export once a week, straight from the website (Part I). **If you already added `MACROFACTOR_EMAIL` / `MACROFACTOR_PASSWORD` secrets to GitHub, delete them now:** Settings → Secrets → click each → **Remove secret**.
 
 ### Step 5: Hevy (no Pro needed: it comes in through Strava)
 Your Hevy workouts already post to Strava with every set in the description (e.g. *"Bench Press (Barbell) / Set 2: 80 kg x 8"*). The report reads them from there. **You don't need a Hevy key.**
@@ -118,8 +117,6 @@ This is the **only** email that will be able to open the site. Save it as **ALLO
 - [ ] `KV_NAMESPACE_ID`
 - [ ] `COROS_EMAIL`
 - [ ] `COROS_PASSWORD`
-- [ ] `MACROFACTOR_EMAIL`
-- [ ] `MACROFACTOR_PASSWORD`
 - [ ] `STRAVA_CLIENT_ID`
 - [ ] `STRAVA_CLIENT_SECRET`
 - [ ] `ALLOWED_EMAIL`
@@ -171,7 +168,7 @@ The Strava token is now stored in Cloudflare and renews itself. You never handle
    strava: ok
    hevy: not configured        ← expected (no Hevy Pro)
    hevy_strava: ok             ← your gym workouts, read from Strava
-   macrofactor: ok
+   macrofactor: not configured ← expected until your first export upload (Part I)
    ```
    Strava only allows about 100 requests per 15 minutes, so the first sync fetches your most recent 80 workouts. The rest (you have ~130) arrive on the next scheduled run 3 hours later, or run the workflow again after 15 minutes. After that, each new workout is fetched once.
    Any `error` line names the problem. See **Troubleshooting** at the bottom. The site still deploys as long as at least one source works.
@@ -249,7 +246,7 @@ It opens full-screen. You'll be asked for an email code about once a month.
 
 ## Part H: Optional "Sync" button on the site (5 min)
 
-Without this, the site still refreshes every 3 hours. This makes the **Sync** button start a refresh straight away.
+Without this, the site still refreshes every 3 hours. This makes the **Sync** button start a refresh straight away, **and makes a MacroFactor upload show up within ~3 minutes instead of at the next scheduled refresh.** Recommended.
 
 1. GitHub → your profile picture → **Settings** → bottom of left menu **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
 2. Fill in:
@@ -260,6 +257,30 @@ Without this, the site still refreshes every 3 hours. This makes the **Sync** bu
 3. **Generate token** → copy it.
 4. Add it as a repository secret named `GH_DISPATCH_TOKEN` (same Secrets page as before).
 5. Run **Build report** once more so the site picks it up.
+
+---
+
+## Part I: Weekly MacroFactor export (2 min, once a week)
+
+Pick a regular time, e.g. **Sunday evening**. The dashboard shows a reminder in *Insights* if your last upload is more than 8 days old.
+
+### On your phone (easiest)
+1. Open **MacroFactor** → **More** (bottom right) → **Data Management** → **Data Export**.
+2. Choose **Quick Export**.
+   - **Time frame:** *last 2 weeks* is plenty for weekly use. A little overlap is fine, because the newest upload wins for any day that appears twice. For your **first** upload, choose **All time** to load your history.
+   - Include **Nutrition** (Workouts not needed).
+3. Tap **Export**. When the share sheet appears, choose **Save to Files** (iPhone) or save it to Downloads (Android).
+   - If MacroFactor emails the file instead: open the email and save the attachment to Files.
+4. Open your dashboard (home-screen icon) → scroll to **Nutrition & body** → **Upload MacroFactor export** → pick the file.
+5. You'll see *"MacroFactor export uploaded. The dashboard is rebuilding."* Reload after ~3 minutes (needs Part H; otherwise it appears at the next 3-hourly refresh).
+
+### What it brings in
+Daily calories, protein, carbs, fat, fibre, **your calorie and protein targets**, **MacroFactor's expenditure (TDEE) estimate**, scale weight, body fat (if logged) and steps.
+
+### Good to know
+- **Every upload is kept and merged**, so weekly 2-week exports build up your full history. Nothing is lost if you skip a week; just export a longer time frame next time.
+- Uploaded wrong file? It's harmless if it isn't a MacroFactor export: the importer ignores files with no date column.
+- The file goes only to your private Cloudflare storage, behind the same email login as the site.
 
 ---
 
@@ -283,7 +304,9 @@ Without this, the site still refreshes every 3 hours. This makes the **Sync** bu
 | `coros: error … login failed` | Wrong password or wrong region server | Check login at t.coros.com; try variable `COROS_API_HOST` = `teamapi.coros.com` |
 | `coros: ok` but no HRV/sleep | COROS's unofficial daily endpoint didn't return those fields for your account | Activities still work. Tell Claude and the parser can be adjusted |
 | `strava: error … not connected` | Strava step not done or failed | Redo Steps 11–12 |
-| `macrofactor: error … INVALID_PASSWORD` / `EMAIL_NOT_FOUND` | Wrong login, or no password set | Step 4 |
+| Upload says *No dated rows found* | Wrong export type | In MacroFactor choose **Quick Export** (not a workout or program export) |
+| Uploaded, but nutrition charts unchanged | The rebuild hasn't run yet, or the Sync button isn't set up (Part H) | Wait for the next 3-hourly refresh, or run **Build report** in GitHub Actions |
+| `macrofactor: error …` in the footer | A file couldn't be read | Re-export with Quick Export and upload again |
 | `Connect Strava` red cross | Code expired or already used | Redo Steps 11–12 quickly |
 | Workflow fails at **Deploy** with an auth error | Cloudflare token missing a permission | Step 2: both permission rows, set to *Edit* |
 | Soreness entries vanish | They're saved immediately; the map fades them out after ~4 days by design | See the **Soreness log** table at the bottom of the page |

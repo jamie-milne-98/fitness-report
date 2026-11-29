@@ -42,8 +42,6 @@ jobs:
           COROS_EMAIL: ${{ secrets.COROS_EMAIL }}
           COROS_PASSWORD: ${{ secrets.COROS_PASSWORD }}
           COROS_API_HOST: ${{ vars.COROS_API_HOST || 'teameuapi.coros.com' }}
-          MACROFACTOR_EMAIL: ${{ secrets.MACROFACTOR_EMAIL }}
-          MACROFACTOR_PASSWORD: ${{ secrets.MACROFACTOR_PASSWORD }}
           TZ_NAME: ${{ vars.TZ_NAME || 'Europe/London' }}
           MAX_HR: ${{ vars.MAX_HR || '190' }}
           REST_HR: ${{ vars.REST_HR }}

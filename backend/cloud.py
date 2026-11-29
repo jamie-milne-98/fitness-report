@@ -14,13 +14,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 if len(sys.argv) > 1 and sys.argv[1] == "build":
-    os.environ["FITNESS_DB"] = str(Path(tempfile.mkdtemp()) / "fitness.db")  # must precede db import
+    _tmp = Path(tempfile.mkdtemp())
+    os.environ["FITNESS_DB"] = str(_tmp / "fitness.db")  # must precede db import
+    os.environ["MF_IMPORT_DIR"] = str(_tmp / "imports")
 
 import httpx  # noqa: E402
 
 from . import db  # noqa: E402
 
 KV_URL = "https://api.cloudflare.com/client/v4/accounts/{acct}/storage/kv/namespaces/{ns}/values/{key}"
+KV_KEYS = "https://api.cloudflare.com/client/v4/accounts/{acct}/storage/kv/namespaces/{ns}/keys"
 
 
 def _kv(method: str, key: str, value=None):
@@ -37,6 +40,36 @@ def _kv(method: str, key: str, value=None):
         return r.json()
     r = httpx.put(url, headers=headers, content=json.dumps(value), timeout=30)
     r.raise_for_status()
+
+
+def _kv_env():
+    acct, ns, tok = (os.getenv(k) for k in ("CLOUDFLARE_ACCOUNT_ID", "KV_NAMESPACE_ID", "CLOUDFLARE_API_TOKEN"))
+    return (acct, ns, {"Authorization": f"Bearer {tok}"}) if acct and ns and tok else (None, None, None)
+
+
+def download_macrofactor_uploads() -> int:
+    """Copy every MacroFactor export uploaded through the site (KV keys mf_upload:<ms>) into IMPORT_DIR."""
+    from .sources import macrofactor_export as mf
+    acct, ns, headers = _kv_env()
+    if not acct:
+        return 0
+    names, cursor = [], None
+    while True:
+        params = {"prefix": "mf_upload:", "limit": 1000, **({"cursor": cursor} if cursor else {})}
+        r = httpx.get(KV_KEYS.format(acct=acct, ns=ns), headers=headers, params=params, timeout=30)
+        r.raise_for_status()
+        body = r.json()
+        names += [k["name"] for k in body.get("result", [])]
+        cursor = (body.get("result_info") or {}).get("cursor")
+        if not cursor:
+            break
+    mf.IMPORT_DIR.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        r = httpx.get(KV_URL.format(acct=acct, ns=ns, key=name), headers=headers, timeout=60)
+        r.raise_for_status()
+        _, stamp, fname = name.split(":", 2)  # mf_upload:<ms>:<filename>
+        (mf.IMPORT_DIR / f"{stamp}_{fname}").write_bytes(r.content)
+    return len(names)
 
 
 def build() -> int:
@@ -57,10 +90,11 @@ def build() -> int:
     with db.session() as c:
         db.kv_set(c, "hevy_strava.cache", hevy_cache)
 
+    print(f"macrofactor uploads found: {download_macrofactor_uploads()}")
     results = run_sync()
     for name, r in results.items():
         print(f"{name}: {r['status']}" + (f" ({r['error']})" if r.get("error") else ""))
-    if not any(r["status"] == "ok" for r in results.values()):
+    if not any(r["status"] == "ok" for n, r in results.items() if n != "macrofactor"):
         print("No source synced; keeping the previous deployment.")
         return 1
 

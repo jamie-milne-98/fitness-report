@@ -71,7 +71,8 @@ def build(days: int = 180) -> dict:
         steps = {r["date"]: r["steps"] for r in c.execute("SELECT * FROM steps WHERE date >= ?", (w_iso,))}
         soreness = [dict(r) for r in c.execute(
             "SELECT * FROM soreness WHERE date >= ? ORDER BY date DESC, id DESC", ((end - timedelta(days=90)).isoformat(),))]
-        goals = db.kv_get(c, "macrofactor.goals") or {}
+        goals = db.kv_get(c, "macrofactor.goals") or {}  # fallback weekday targets (demo data)
+        mf_import = db.kv_get(c, "macrofactor.last_import")
         last_sync = db.kv_get(c, "last_sync") or {}
         demo = bool(db.kv_get(c, "demo"))
 
@@ -178,7 +179,8 @@ def build(days: int = 180) -> dict:
             "rhr": h.get("rhr"), "hrv": h.get("hrv"), "sleep_h": round(h["sleep_min"] / 60, 2) if h.get("sleep_min") else None,
             "recovery": h.get("recovery_pct"), "vo2max": h.get("vo2max"),
             "calories": n.get("calories"), "protein": n.get("protein"), "carbs": n.get("carbs"), "fat": n.get("fat"),
-            "cal_target": tgt("calories"), "protein_target": tgt("protein"),
+            "cal_target": n.get("cal_target") or tgt("calories"), "protein_target": n.get("protein_target") or tgt("protein"),
+            "expenditure": n.get("expenditure"),
             "weight": (weight.get(k) or {}).get("weight_kg"), "weight_trend": w_trend[k], "steps": steps.get(k),
         })
 
@@ -220,12 +222,18 @@ def build(days: int = 180) -> dict:
 
     readiness = _readiness(daily, soreness, end)
     insights = _insights(daily, weekly_list, muscle_window(7), soreness, end, run_km_7)
+    if mf_import and not demo:
+        age = (datetime.now() - datetime.fromisoformat(mf_import["at"])).days
+        if age >= 8:
+            insights.insert(0, {"level": "info", "title": f"MacroFactor export is {age} days old",
+                                "detail": "Export from MacroFactor (More → Data Management → Data Export → Quick Export) "
+                                          "and upload it on the Nutrition card."})
 
     return {
         "generated": datetime.now().isoformat(timespec="minutes"), "demo": demo,
         "range": {"start": s_iso, "end": end.isoformat(), "days": days},
         "settings": {"max_hr": max_hr, "rest_hr": round(rest_hr)},
-        "last_sync": last_sync, "goals": goals,
+        "last_sync": last_sync, "goals": goals, "macrofactor_import": mf_import,
         "daily": daily, "weekly": weekly_list, "runs": sorted(runs, key=lambda r: r["date"], reverse=True)[:400],
         "lifts": lifts, "prs": prs,
         "muscle_sets_7d": muscle_window(7), "muscle_sets_28d": muscle_window(28),

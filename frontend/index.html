@@ -99,7 +99,10 @@
   </section>
 
   <section class="card">
-    <div class="card-h"><h2>Nutrition &amp; body</h2><span class="hint">from MacroFactor</span></div>
+    <div class="card-h"><h2>Nutrition &amp; body</h2>
+      <div class="mf-upload"><span class="hint" id="mfStatus"></span>
+        <label class="btn ghost small-btn" id="mfLabel">Upload MacroFactor export<input type="file" id="mfFile" accept=".xlsx,.csv,.zip" hidden></label></div>
+    </div>
     <div class="grid three inner">
       <div><h3>Calories vs target</h3><div class="chart"><canvas id="calChart"></canvas></div></div>
       <div><h3>Protein (g) vs target</h3><div class="chart"><canvas id="protChart"></canvas></div></div>
