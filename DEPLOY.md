@@ -266,7 +266,12 @@ Without this, the site still refreshes every 3 hours. This makes the **Sync** bu
    - **Name:** `fitness-report sync`
    - **Expiration:** 1 year (put a reminder in your calendar)
    - **Repository access:** **Only select repositories** → `fitness-report`
-   - **Permissions** → Repository permissions → **Actions** → **Read and write**. Leave everything else at *No access*.
+   - **Permissions**: there are two groups, **Repository permissions** and **Account permissions**. Use **Repository permissions** only:
+     1. Click **Repository permissions** (or its **+ Add permissions** button). It only appears once a repository is selected above.
+     2. Find **Actions** (search for it if there's a search box) and select it.
+     3. In the dropdown next to **Actions**, choose **Read and write**.
+     4. **Metadata: Read-only** is added automatically. That's required and fine. Leave everything else, including all Account permissions, untouched.
+   - The summary before generating should show only **Actions: Read and write** and **Metadata: Read-only**, for `fitness-report`.
 3. **Generate token** → copy it.
 4. Add it as a repository secret named `GH_DISPATCH_TOKEN` (same Secrets page as before).
 5. Run **Build report** once more so the site picks it up.
