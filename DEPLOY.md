@@ -45,7 +45,8 @@ This lets GitHub upload the site and read/write the soreness storage, and nothin
 2. Left menu: **API Tokens** → **Create Token**.
 3. You'll be offered templates (*Read all resources*, *Workers AI*, *Edit Cloudflare Workers*…). **Don't use any of them.** Choose **Start from scratch (custom)** (on older screens: **Create Custom Token** → **Get started**). The templates either can't deploy or give far more access than needed.
 4. **Token name:** `fitness-report GitHub`
-5. **Permissions**. Add two rows, using **+ Add more** for the second:
+5. If asked whether to start with an **account**, **zone** or **user** policy, choose **Account policy** and select your account. Don't add zone or user policies; nothing here needs them.
+   **Permissions**: add two rows (**+ Add more**, or a second account policy if the screen only allows one permission per policy):
 
    | 1st dropdown | 2nd dropdown | 3rd dropdown |
    |---|---|---|
