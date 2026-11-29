@@ -320,7 +320,7 @@ Daily calories, protein, carbs, fat, fibre, **your calorie and protein targets**
 | `hevy_strava: skipped` | Strava itself failed that run | Fix the `strava:` error first |
 | An exercise lands on the wrong muscle in the body map | The muscle is guessed from the exercise name | Add a rule in `backend/muscles.py` (or ask Claude) |
 | `coros: error … login failed` | Wrong password or wrong region server | Check login at t.coros.com; try variable `COROS_API_HOST` = `teamapi.coros.com` |
-| `coros: ok` but no HRV/sleep | COROS's unofficial daily endpoint didn't return those fields for your account | Activities still work. Tell Claude and the parser can be adjusted |
+| `coros: ok` but no HRV / resting HR | COROS's unofficial daily endpoint didn't return those fields for your account | Activities still work. Tell Claude and the parser can be adjusted |
 | `strava: error … not connected` | Strava step not done or failed | Redo Steps 11–12 |
 | Upload says *No dated rows found* | Wrong export type | In MacroFactor choose **Quick Export** (not a workout or program export) |
 | Uploaded, but nutrition charts unchanged | The rebuild hasn't run yet, or the Sync button isn't set up (Part H) | Wait for the next 3-hourly refresh, or run **Build report** in GitHub Actions |

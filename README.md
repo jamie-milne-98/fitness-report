@@ -30,8 +30,8 @@ Open http://localhost:8000. The first run loads **demo data** so you can explore
 
 ## What's on the dashboard
 
-1. **Headline tiles** with sparklines: fitness, form, 7-day run km and working sets, HRV, resting HR, sleep, weight trend, calories, protein (g/kg), VO₂max, steps.
-2. **Readiness** (0–100): an openly calculated average of HRV vs 4-week baseline, resting HR vs baseline, sleep, form and your logged soreness. Each component is shown with its own score.
+1. **Headline tiles** with sparklines: fitness, form, 7-day run km and working sets, HRV, resting HR, weight trend, calories, protein (g/kg), VO₂max, steps.
+2. **Readiness** (0–100): an openly calculated average of HRV vs 4-week baseline, resting HR vs baseline, form and your logged soreness. Each component is shown with its own score.
 3. **Insights**: rules applied to your data. They cover load spikes (acute:chronic ratio > 1.5), running volume jumps above 30% week on week, protein under 1.6 g/kg, a muscle that is sore *and* heavily trained, pain logged as pain rather than DOMS, the same pain recurring 3+ times in 30 days, major muscle groups trained lightly this week, and HRV suppressed 3 days running.
 4. **Body map** (front + back, left/right). Tap a muscle or joint to log **sore / tight / pain / injury**, 0–10, with a date and notes. The panel shows how many sets hit that muscle in the last 72 h and 7 days, and how far you've run in the last 72 h, so you can see what caused it. Layers:
    - *Soreness*: entries fade over about 4 days. Pain or injury in the last 7 days gets a dashed red outline.
@@ -43,19 +43,19 @@ Open http://localhost:8000. The first run loads **demo data** so you can explore
 8. **Run intensity distribution** (easy / moderate / hard minutes per week), to check that most running is easy.
 9. **Aerobic efficiency**: speed per heartbeat for each run, plus a trend line. It rises as aerobic fitness improves.
 10. **Strength**: estimated 1RM trend per top lift, with best set and % change.
-11. **Recovery**: HRV, resting HR (daily + 7-day average) and sleep against 8 h.
+11. **Recovery**: HRV and resting HR (daily + 7-day average).
 12. **Nutrition & body**: calories and protein against your MacroFactor targets, with MacroFactor's expenditure (TDEE) line; scale weight with a smoothed trend. Upload button and last-upload status on the card.
 13. Tables of recent runs and the soreness log.
 
 ### Deeper analysis (`backend/analysis.py`)
-14. **This week**: scorecard of runs, distance, gym sessions, sets, rest days, sleep, HRV, resting HR, calories, protein and steps vs last week and your 4-week average (totals compared at this week's pace).
-15. **Daily rhythm**: heatmaps of when you start runs and gym sessions; bedtime and wake-up consistency, weekend "social jet lag"; eating window, last meal → bed gap and protein-rich meals per day; a 30-day timeline of eating window then sleep.
-16. **What moves your recovery**: compares your own days (e.g. trained after 7pm vs earlier, later vs earlier last meal, higher vs lower protein/carbs/load/steps, later bedtime) against next-morning HRV, that night's sleep and next-morning resting HR. Shows size, strength and number of days; associations, not proof.
+14. **This week**: scorecard of runs, distance, gym sessions, sets, rest days, HRV, resting HR, calories, protein and steps vs last week and your 4-week average (totals compared at this week's pace).
+15. **Daily rhythm**: heatmaps of when you start runs and gym sessions; eating window, typical last-meal time and protein-rich meals per day; a 30-day eating-window timeline.
+16. **What moves your recovery**: compares your own days (e.g. trained after 7pm vs earlier, later vs earlier last meal, higher vs lower protein/carbs/load/steps) against next-morning HRV and resting HR. Shows size, strength and number of days; associations, not proof.
 17. **Running quality**: easy-running share (80/20), longest run as a share of the week, training monotony, rest days and streaks, and hard/long runs scheduled the day of or after leg sessions.
 18. **Training balance**: weekly sets per muscle against the 10–20 set guideline; pull:push, hamstring:quad and lower:upper ratios; per-lift status (progressing / holding / stalled / regressing) with %/month trend.
 19. **Fuelling**: calories and macros on training vs rest vs long-run days, target hit rates, logging gaps, and intake-vs-expenditure prediction vs your actual weight trend.
 
-**Data these need:** sleep times come from COROS if your account's daily data includes them. The build log prints the field names COROS returns, so this can be checked. Meal times need a MacroFactor export that includes the food log with times. Everything else uses data already synced. Sections with missing data explain what's needed instead of showing blanks.
+**Data these need:** meal times need a MacroFactor export that includes the food log with times. Everything else uses data already synced. Sections with missing data explain what's needed instead of showing blanks. Sleep tracking isn't included (see [TODO.md](TODO.md)).
 
 Everything computed rather than measured is labelled in the page footer.
 
@@ -86,11 +86,6 @@ functions/          Cloudflare Pages functions: login check, soreness API, sync 
 frontend/           index.html · app.js · bodymap.js · styles.css · vendor/chart.js (bundled, works offline)
 ```
 
-## Good next additions
+## Ideas and next steps
 
-- **Your own food & recipe database** (planned): store recipes and ingredients in SQLite/KV, log meals from the dashboard, and replace the weekly MacroFactor export.
-
-- **Per-second streams** (Strava `/activities/{id}/streams`, or COROS FIT files) for true time-in-HR-zone and aerobic decoupling on long runs.
-- **Race predictions** from best efforts (Riegel formula).
-- **Shoe mileage** from Strava gear.
-- **Correlations**: next-day HRV vs late meals, or soreness vs protein.
+See [TODO.md](TODO.md).

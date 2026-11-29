@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS exercise_templates (
 
 CREATE TABLE IF NOT EXISTS daily_health (
     date TEXT PRIMARY KEY,
-    rhr REAL, hrv REAL, sleep_min REAL, sleep_deep_min REAL,
+    rhr REAL, hrv REAL,
     stress REAL, recovery_pct REAL,
     ati REAL, cti REAL, vo2max REAL,
     raw TEXT
@@ -118,7 +118,6 @@ def session():
 MIGRATIONS = {  # columns added after the first release; ALTER is a no-op if they already exist
     "nutrition": ["cal_target REAL", "protein_target REAL", "expenditure REAL"],
     "weight": ["trend_kg REAL"],
-    "daily_health": ["sleep_start TEXT", "sleep_end TEXT"],  # local 'YYYY-MM-DDTHH:MM', keyed by wake-up date
 }
 
 

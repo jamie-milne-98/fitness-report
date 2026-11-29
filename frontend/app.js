@@ -144,7 +144,6 @@
       ["Working sets · 7 days", fmt(sum(last(7, "gym_sets"))), "sets", delta(sum(last(7, "gym_sets")), sum(prev(7, "gym_sets")), " vs prior 7"), daily.map((d) => d.gym_sets)],
       ["HRV · 7-day avg", fmt(mean(last(7, "hrv"))), "ms", delta(mean(last(7, "hrv")), mean(last(28, "hrv")), " vs 28-day"), rolling(daily.map((d) => d.hrv), 7)],
       ["Resting HR · 7-day avg", fmt(mean(last(7, "rhr"))), "bpm", delta(mean(last(7, "rhr")), mean(last(28, "rhr")), " vs 28-day", 0, false), rolling(daily.map((d) => d.rhr), 7)],
-      ["Sleep · 7-day avg", fmt(mean(last(7, "sleep_h")), 1), "h", "", rolling(daily.map((d) => d.sleep_h), 7)],
       ["Weight trend", fmt(wTrend, 1), "kg", delta(wTrend, wTrend28, " kg in 4 wks", 1, false), daily.map((d) => d.weight_trend)],
       ["Calories · 7-day avg", fmt(mean(last(7, "calories"))), "kcal", mean(last(7, "cal_target")) ? `<span class="delta">target ${fmt(mean(last(7, "cal_target")))}</span>` : "", rolling(daily.map((d) => d.calories), 7)],
       ["Protein · 7-day avg", fmt(prot7), "g", wTrend && prot7 ? `<span class="delta">${fmt(prot7 / wTrend, 1)} g/kg bodyweight</span>` : "", rolling(daily.map((d) => d.protein), 7)],
@@ -385,11 +384,6 @@
       ] }, options: o });
     };
     two("hrvChart", "hrv"); two("rhrChart", "rhr");
-    const o = base(); o.plugins.legend.display = true;
-    chart("sleepChart", { data: { labels: L, datasets: [
-      line("Target 8 h", daily.map(() => 8), css("--ink-2"), { borderDash: [4, 4], borderWidth: 1.5, pointHoverRadius: 0 }),
-      bar("Sleep", daily.map((d) => d.sleep_h), css("--seq-3")),
-    ] }, options: o });
   }
 
   function renderNutrition(daily) {
@@ -552,17 +546,8 @@
     const t = R.typical || {};
     if (t.run) st.push(stat("Typical run start", hm(t.run.median), "", `${pct(t.run.evening_share)} after 7pm · spread ±${fmt(t.run.sd, 1)} h`));
     if (t.gym) st.push(stat("Typical gym start", hm(t.gym.median), "", `${pct(t.gym.evening_share)} after 7pm · spread ±${fmt(t.gym.sd, 1)} h`));
-    if (R.sleep) {
-      st.push(stat("Average bedtime", hm(R.sleep.bed_avg), "", `varies ±${R.sleep.bed_sd_min} min`,
-        pill(R.sleep.bed_sd_min <= 45 ? "good" : R.sleep.bed_sd_min <= 75 ? "warning" : "critical", R.sleep.bed_sd_min <= 45 ? "consistent" : "inconsistent")));
-      st.push(stat("Average wake-up", hm(R.sleep.wake_avg), "", `varies ±${R.sleep.wake_sd_min} min`));
-      if (R.sleep.weekend_shift_min != null) st.push(stat("Weekend bedtime shift", (R.sleep.weekend_shift_min > 0 ? "+" : "") + R.sleep.weekend_shift_min, "min", "Fri/Sat vs other nights",
-        pill(Math.abs(R.sleep.weekend_shift_min) <= 45 ? "good" : "warning", Math.abs(R.sleep.weekend_shift_min) <= 45 ? "small" : "social jet lag")));
-    }
     if (R.meals) {
       st.push(stat("Eating window", fmt(R.meals.window_avg, 1), "h", `${hm(R.meals.first_avg)} → ${hm(R.meals.last_avg)} on average`));
-      if (R.meals.gap_to_bed_avg != null) st.push(stat("Last meal → bed", fmt(R.meals.gap_to_bed_avg, 1), "h", "aim for 2–3 h",
-        pill(R.meals.gap_to_bed_avg >= 2 ? "good" : "warning", R.meals.gap_to_bed_avg >= 2 ? "ok" : "short")));
       st.push(stat("Protein-rich meals", fmt(R.meals.protein_meals_avg, 1), "/ day", "meals with 25 g+ protein · aim 3–4",
         pill(R.meals.protein_meals_avg >= 3 ? "good" : "warning", R.meals.protein_meals_avg >= 3 ? "on target" : "low")));
     }
@@ -573,26 +558,23 @@
     const end = state.data.range.end;
     const days = Array.from({ length: 30 }, (_, i) => addDays(end, i - 29));
     const meal = Object.fromEntries((R.meal_days || []).map((m) => [m.date, m]));
-    const night = Object.fromEntries((R.nights || []).map((n) => [n.night_of, n]));
-    const haveMeals = days.some((d) => meal[d]), haveSleep = days.some((d) => night[d]);
+    const haveMeals = days.some((d) => meal[d]);
     const notes = [];
-    if (!haveSleep) notes.push("Sleep times aren't available from COROS yet (the build log lists which daily fields COROS returns).");
     if (!haveMeals) notes.push("Meal times need a MacroFactor export that includes the food log with times (Granular Export → food log).");
     $("#timelineNote").textContent = notes.join(" ");
-    const o = base(); o.indexAxis = "x"; o.scales.y.beginAtZero = false; o.scales.y.min = 5; o.scales.y.max = 34; o.scales.y.reverse = true;
+    const o = base(); o.indexAxis = "x"; o.scales.y.beginAtZero = false; o.scales.y.min = 6; o.scales.y.max = 24; o.scales.y.reverse = true;
     o.scales.y.ticks = { stepSize: 3, callback: (v) => hm(v) }; o.plugins.legend.display = true;
     o.plugins.tooltip.callbacks = { label: (c) => c.raw ? `${c.dataset.label}: ${hm(c.raw[0])} → ${hm(c.raw[1])}` : "" };
     o.plugins.tooltip.filter = (i) => i.raw != null;
     chart("timelineChart", { type: "bar", data: { labels: days.map(shortDate), datasets: [
       { label: "Eating window", data: days.map((d) => (meal[d] ? [meal[d].first, meal[d].last] : null)), backgroundColor: css("--other"), borderRadius: 3, barPercentage: 0.7, grouped: false },
-      { label: "Sleep", data: days.map((d) => (night[d] ? [night[d].bed, night[d].wake] : null)), backgroundColor: css("--seq-4"), borderRadius: 3, barPercentage: 0.7, grouped: false },
     ] }, options: o });
   }
 
   function renderEffects(E) {
     const shown = (E || []).filter((e) => e.strength !== "weak").slice(0, 8);
     if (!shown.length) {
-      $("#effectsList").innerHTML = '<li><span class="ic info">i</span><div><b>Not enough paired days yet</b><span>Needs a few weeks of COROS recovery data alongside training, nutrition and sleep times.</span></div></li>';
+      $("#effectsList").innerHTML = '<li><span class="ic info">i</span><div><b>Not enough paired days yet</b><span>Needs a few weeks of COROS recovery data alongside training and nutrition.</span></div></li>';
       chart("effectsChart", { type: "bar", data: { labels: [], datasets: [] }, options: base() });
       return;
     }

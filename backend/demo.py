@@ -108,7 +108,6 @@ def seed(days: int = 240) -> None:
             db.upsert_daily(c, "daily_health", k, {
                 "rhr": round(54 - 5 * t + (2.5 if hard_yesterday else 0) + (1.5 if late else 0) + rnd.uniform(-1.5, 1.5)),
                 "hrv": round(56 + 12 * t - (6 if hard_yesterday else 0) - (7 if late else 0) + rnd.uniform(-6, 6)),
-                "sleep_deep_min": round(rnd.gauss(80, 15)),
                 "recovery_pct": round(min(100, 70 + 25 * fitness - (25 if hard_yesterday else 0) + rnd.uniform(-8, 8))),
                 "vo2max": round(50 + 3.5 * t, 1),
             })
@@ -130,14 +129,6 @@ def seed(days: int = 240) -> None:
                 c.execute("INSERT INTO food_entries(date, minute, name, calories, protein) VALUES (?,?,?,?,?)",
                           (k, minute, None, round(cal * kf), round(prot * pf)))
             late_meal_today = max(m[0] for m in meals) >= 21 * 60
-            # tonight's sleep, stored on tomorrow's (wake-up) date
-            weekend_night = d.weekday() in (4, 5)
-            bed_min = 22 * 60 + 45 + (75 if weekend_night else 0) + (35 if evening else 0) + rnd.randint(-25, 25)
-            asleep = round(rnd.gauss(445, 30)) - (25 if evening or late_meal_today else 0)
-            bed_dt = datetime(d.year, d.month, d.day) + timedelta(minutes=bed_min)
-            wake_dt = bed_dt + timedelta(minutes=asleep + rnd.randint(15, 40))
-            db.upsert_daily(c, "daily_health", (d + timedelta(days=1)).isoformat(), {
-                "sleep_min": asleep, "sleep_start": bed_dt.strftime("%Y-%m-%dT%H:%M"), "sleep_end": wake_dt.strftime("%Y-%m-%dT%H:%M")})
             wt += -0.022 + rnd.uniform(-0.01, 0.01)
             if rnd.random() < 0.85:
                 db.upsert_daily(c, "weight", k, {"weight_kg": round(wt + rnd.gauss(0, 0.45), 1)})

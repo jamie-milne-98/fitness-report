@@ -177,7 +177,7 @@ def build(days: int = 180) -> dict:
             "run_load": round(x["run_load"]), "gym_load": round(x["gym_load"]), "other_load": round(x["other_load"]),
             "load": round(loads[i]), "ctl": ctl[i], "atl": atl[i], "tsb": round(ctl[i] - atl[i], 1),
             "run_km": round(x["run_km"], 2), "gym_sets": int(x["gym_sets"]), "tonnage": round(x["tonnage"]),
-            "rhr": h.get("rhr"), "hrv": h.get("hrv"), "sleep_h": round(h["sleep_min"] / 60, 2) if h.get("sleep_min") else None,
+            "rhr": h.get("rhr"), "hrv": h.get("hrv"),
             "recovery": h.get("recovery_pct"), "vo2max": h.get("vo2max"),
             "calories": n.get("calories"), "protein": n.get("protein"), "carbs": n.get("carbs"), "fat": n.get("fat"),
             "cal_target": n.get("cal_target") or tgt("calories"), "protein_target": n.get("protein_target") or tgt("protein"),
@@ -270,9 +270,6 @@ def _readiness(daily, soreness, end):
         z = (today["rhr"] - m) / sd
         comps.append({"name": "Resting HR vs baseline", "score": round(max(0, min(100, 60 - 20 * z))),
                       "detail": f"{today['rhr']:.0f} bpm vs {m:.0f} bpm"})
-    if today.get("sleep_h"):
-        comps.append({"name": "Sleep", "score": round(max(0, min(100, today["sleep_h"] / 8 * 100))),
-                      "detail": f"{today['sleep_h']:.1f} h"})
     if daily:
         tsb = daily[-1]["tsb"]
         comps.append({"name": "Form (fitness − fatigue)", "score": round(max(0, min(100, (tsb + 30) / 45 * 100))),
@@ -330,5 +327,5 @@ def _insights(daily, weekly, muscle_7d, soreness, end, run_km_7):
     hrv = [d["hrv"] for d in daily[-31:] if d.get("hrv")]
     if len(hrv) > 10 and all(v < statistics.mean(hrv[:-3]) - statistics.pstdev(hrv[:-3]) for v in hrv[-3:]):
         out.append({"level": "warning", "title": "HRV suppressed 3 days running",
-                    "detail": "Usually points to accumulated fatigue, illness or poor sleep. Prioritise recovery."})
+                    "detail": "Usually points to accumulated fatigue, illness or stress. Prioritise recovery."})
     return out

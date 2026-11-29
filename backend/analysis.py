@@ -1,4 +1,4 @@
-"""Deeper analysis on top of metrics.build(): weekly scorecard, daily rhythm (training / sleep / meal
+"""Deeper analysis on top of metrics.build(): weekly scorecard, daily rhythm (training and meal
 timing), what moves recovery, training balance, running quality and fuelling. Every function copes
 with missing data: a section with nothing to show returns None/empty and the UI explains what's needed.
 
@@ -31,14 +31,6 @@ def _mean(xs):
 
 def _r(v, n=1):
     return None if v is None else round(v, n)
-
-
-def _clock_min(dt_iso: str | None) -> int | None:
-    """'YYYY-MM-DDTHH:MM' local -> minutes after midnight."""
-    if not dt_iso:
-        return None
-    t = datetime.fromisoformat(dt_iso)
-    return t.hour * 60 + t.minute
 
 
 # ---------------------------------------------------------------- sessions
@@ -80,7 +72,6 @@ def week_card(daily_all, sess, end):
             "gym": sum(1 for s in ss if s["kind"] == "gym"),
             "sets": sum(r["gym_sets"] for r in rows),
             "rest_days": len([k for k in days if k not in active]),
-            "sleep_h": _mean([r["sleep_h"] for r in rows]),
             "hrv": _mean([r["hrv"] for r in rows]),
             "rhr": _mean([r["rhr"] for r in rows]),
             "calories": _mean([r["calories"] for r in rows]),
@@ -95,7 +86,7 @@ def week_card(daily_all, sess, end):
     spec = [  # key, label, unit, decimals, higher_is_better (None = neutral), is_total
         ("runs", "Runs", "", 0, None, True), ("run_km", "Running distance", "km", 1, None, True),
         ("gym", "Gym sessions", "", 0, None, True), ("sets", "Working sets", "", 0, None, True),
-        ("rest_days", "Rest days", "", 0, None, True), ("sleep_h", "Sleep / night", "h", 1, True, False),
+        ("rest_days", "Rest days", "", 0, None, True),
         ("hrv", "HRV", "ms", 0, True, False), ("rhr", "Resting HR", "bpm", 0, False, False),
         ("calories", "Calories / day", "kcal", 0, None, False), ("protein", "Protein / day", "g", 0, True, False),
         ("steps", "Steps / day", "", 0, True, False),
@@ -120,35 +111,10 @@ def rhythm(sess, health, food, end):
             typical[kind] = {"median": round(statistics.median(hrs), 2), "sd": round(statistics.pstdev(hrs), 2),
                              "evening_share": round(sum(h >= 19 for h in hrs) / len(hrs), 2), "n": len(hrs)}
 
-    # sleep windows are stored on the wake-up date (COROS convention)
-    nights = []
-    for k in sorted(health):
-        h = health[k]
-        if k < (end - timedelta(days=90)).isoformat() or not (h.get("sleep_start") and h.get("sleep_end")):
-            continue
-        bed, wake = datetime.fromisoformat(h["sleep_start"]), datetime.fromisoformat(h["sleep_end"])
-        bed_rel = (bed - datetime.combine(_d(k) - timedelta(days=1), datetime.min.time())).total_seconds() / 3600
-        wake_rel = (wake - datetime.combine(_d(k) - timedelta(days=1), datetime.min.time())).total_seconds() / 3600
-        nights.append({"wake_date": k, "night_of": (_d(k) - timedelta(days=1)).isoformat(),
-                       "bed": round(bed_rel, 2), "wake": round(wake_rel, 2),  # hours after midnight of the evening before
-                       "weekend": (_d(k) - timedelta(days=1)).weekday() in (4, 5)})  # Fri/Sat nights
-    sleep_stats = None
-    if len(nights) >= 7:
-        recent = nights[-28:]
-        wk = [n["bed"] for n in recent if not n["weekend"]]
-        we = [n["bed"] for n in recent if n["weekend"]]
-        sleep_stats = {"bed_avg": round(_mean([n["bed"] for n in recent]), 2),
-                       "bed_sd_min": round(statistics.pstdev([n["bed"] for n in recent]) * 60),
-                       "wake_avg": round(_mean([n["wake"] for n in recent]), 2),
-                       "wake_sd_min": round(statistics.pstdev([n["wake"] for n in recent]) * 60),
-                       "weekend_shift_min": round((_mean(we) - _mean(wk)) * 60) if wk and we else None,
-                       "n": len(recent)}
-
     meals_by_day = defaultdict(list)
     for e in food:
         if e.get("minute") is not None:
             meals_by_day[e["date"]].append(e)
-    bed_by_night = {n["night_of"]: n["bed"] for n in nights}
     meal_days = []
     for k in sorted(meals_by_day):
         if k < (end - timedelta(days=90)).isoformat():
@@ -167,8 +133,7 @@ def rhythm(sess, health, food, end):
         late_kcal = sum(e.get("calories") or 0 for e in es if e["minute"] >= 20 * 60)
         meal_days.append({"date": k, "first": round(es[0]["minute"] / 60, 2), "last": round(last_min / 60, 2),
                           "meals": len(meals), "protein_meals": sum(m["protein"] >= 25 for m in meals),
-                          "late_share": round(late_kcal / kcal_total, 2) if kcal_total else None,
-                          "gap_to_bed_h": round(bed_by_night[k] - last_min / 60, 2) if k in bed_by_night else None})
+                          "late_share": round(late_kcal / kcal_total, 2) if kcal_total else None})
     meal_stats = None
     if len(meal_days) >= 5:
         recent = meal_days[-28:]
@@ -177,10 +142,8 @@ def rhythm(sess, health, food, end):
                       "window_avg": round(_mean([m["last"] - m["first"] for m in recent]), 1),
                       "meals_avg": round(_mean([m["meals"] for m in recent]), 1),
                       "protein_meals_avg": round(_mean([m["protein_meals"] for m in recent]), 1),
-                      "gap_to_bed_avg": _r(_mean([m["gap_to_bed_h"] for m in recent]), 1),
                       "late_share_avg": _r(_mean([m["late_share"] for m in recent]), 2), "n": len(recent)}
-    return {"heat": heat_out, "typical": typical, "nights": nights[-60:], "sleep": sleep_stats,
-            "meal_days": meal_days[-60:], "meals": meal_stats}
+    return {"heat": heat_out, "typical": typical, "meal_days": meal_days[-60:], "meals": meal_stats}
 
 
 # ---------------------------------------------------------------- what moves recovery
@@ -189,7 +152,6 @@ def effects(daily_all, sess, rhythm_out):
     evening = {s["date"] for s in sess if s["hour"] >= 19 and s["kind"] in ("run", "gym")}
     trained = {s["date"] for s in sess if s["kind"] in ("run", "gym")}
     last_meal = {m["date"]: m["last"] for m in rhythm_out["meal_days"]}
-    bed = {n["night_of"]: n["bed"] for n in rhythm_out["nights"]}
 
     def nxt(k):
         return (_d(k) + timedelta(days=1)).isoformat()
@@ -201,12 +163,10 @@ def effects(daily_all, sess, rhythm_out):
         ("Protein", lambda k: by[k]["protein"], False, "g"),
         ("Carbs", lambda k: by[k]["carbs"], False, "g"),
         ("Last meal", lambda k: last_meal.get(k), False, "h"),
-        ("Bedtime", lambda k: bed.get(k), False, "h"),
         ("Steps", lambda k: by[k]["steps"], False, ""),
     ]
     outcomes = [  # name, fn(day) -> next-morning value, higher_is_better, unit
         ("next-morning HRV", lambda k: (by.get(nxt(k)) or {}).get("hrv"), True, "ms"),
-        ("that night's sleep", lambda k: (by.get(nxt(k)) or {}).get("sleep_h"), True, "h"),
         ("next-morning resting HR", lambda k: (by.get(nxt(k)) or {}).get("rhr"), False, "bpm"),
     ]
     out = []
@@ -225,7 +185,7 @@ def effects(daily_all, sess, rhythm_out):
                 med = statistics.median(f for f, _ in pairs)
                 hi = [o for f, o in pairs if f > med]
                 lo = [o for f, o in pairs if f <= med]
-                hi_label, lo_label = ("later", "earlier") if fname in ("Last meal", "Bedtime") else ("higher", "lower")
+                hi_label, lo_label = ("later", "earlier") if fname == "Last meal" else ("higher", "lower")
             if len(hi) < 5 or len(lo) < 5:
                 continue
             diff = statistics.mean(hi) - statistics.mean(lo)
@@ -401,17 +361,10 @@ def insights(a):
     if r["current_streak"] >= 10:
         out.append({"level": "warning", "title": f"{r['current_streak']} days without a rest day",
                     "detail": "Even an easy walk-only day helps. Schedule one in the next 2 days."})
-    s = rh.get("sleep")
-    if s and s["bed_sd_min"] > 60:
-        out.append({"level": "warning", "title": f"Bedtime varies by ±{s['bed_sd_min']} min",
-                    "detail": f"Average {_hm(s['bed_avg'])}. A consistent bedtime (within ~30 min) is one of the strongest levers for HRV and sleep quality."})
-    if s and s.get("weekend_shift_min") and s["weekend_shift_min"] > 75:
-        out.append({"level": "info", "title": f"Weekend bedtime {s['weekend_shift_min']} min later",
-                    "detail": "Fri/Sat nights shift your body clock (\"social jet lag\"), which often shows up as worse Monday recovery."})
     m = rh.get("meals")
-    if m and m["gap_to_bed_avg"] is not None and m["gap_to_bed_avg"] < 2:
-        out.append({"level": "info", "title": f"Last meal {m['gap_to_bed_avg']:.1f} h before bed",
-                    "detail": f"Average last meal {_hm(m['last_avg'])}. Finishing eating 2–3 h before bed often improves sleep HR and HRV."})
+    if m and m["last_avg"] >= 21:
+        out.append({"level": "info", "title": f"Last meal around {_hm(m['last_avg'])} on average",
+                    "detail": "Late eating often goes with a higher resting HR and lower HRV the next morning. See 'What moves your recovery' for your own numbers."})
     if m and m["protein_meals_avg"] < 3:
         out.append({"level": "info", "title": f"{m['protein_meals_avg']:.1f} protein-rich meals a day",
                     "detail": "Spreading protein over 3–4 meals with 25 g+ each supports muscle repair better than 1–2 big servings."})
