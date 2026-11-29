@@ -1,0 +1,11 @@
+.env
+data/
+report.html
+__pycache__/
+*.pyc
+.venv/
+site/
+wrangler.toml
+.wrangler/
+node_modules/
+*.db

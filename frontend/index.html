@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training Report</title>
+<meta name="theme-color" content="#191919">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Training">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="/static/pwa/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="/static/pwa/icon-180.png">
+<link rel="icon" href="/static/pwa/icon-192.png">
+<link rel="stylesheet" href="/static/styles.css">
+<script src="/static/vendor/chart.umd.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Training Report</h1>
+    <p class="sub" id="subtitle">Loading…</p>
+  </div>
+  <div class="controls">
+    <div class="seg" id="range" role="group" aria-label="Date range">
+      <button data-days="30">30d</button><button data-days="90" class="on">90d</button><button data-days="180">6m</button><button data-days="365">1y</button>
+    </div>
+    <button class="btn" id="syncBtn" title="Pull new data from COROS, Strava, Hevy and MacroFactor">Sync</button>
+    <button class="btn ghost" id="themeBtn">Dark mode</button>
+  </div>
+</header>
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <section class="tiles" id="tiles"></section>
+
+  <section class="grid two">
+    <div class="card">
+      <div class="card-h"><h2>Readiness</h2><span class="hint">estimate · mean of components</span></div>
+      <div id="readiness"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Insights</h2><span class="hint">rules applied to your data</span></div>
+      <ul id="insights" class="insights"></ul>
+    </div>
+  </section>
+
+  <section class="card body-card">
+    <div class="card-h">
+      <h2>Body map</h2>
+      <div class="seg small" id="bodyMode" role="group" aria-label="Body map layer">
+        <button data-mode="soreness" class="on">Soreness</button><button data-mode="volume">Sets · 7 days</button><button data-mode="volume28">Sets · 28 days</button>
+      </div>
+    </div>
+    <div class="body-layout">
+      <div>
+        <div id="bodymap" class="bodymap"></div>
+        <div id="bodyLegend" class="legend-ramp"></div>
+        <p class="hint center">Tap a muscle or joint to log how it feels. Front view shows your right side on the left.</p>
+      </div>
+      <aside id="musclePanel" class="panel"></aside>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Training load</h2><span class="hint">daily load stacked by type · fitness = 42-day average, fatigue = 7-day</span></div>
+    <div class="chart tall"><canvas id="loadChart"></canvas></div>
+    <div class="card-h sub-h"><h3>Form (fitness − fatigue)</h3><span class="hint">below −30 overreaching · −30 to −10 productive · above +5 fresh</span></div>
+    <div class="chart short"><canvas id="formChart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Consistency</h2><span class="hint">daily training load, last 26 weeks</span></div>
+    <div id="calendar" class="calendar"></div>
+  </section>
+
+  <section class="grid two">
+    <div class="card"><div class="card-h"><h2>Running km per week</h2></div><div class="chart"><canvas id="runWeekChart"></canvas></div></div>
+    <div class="card"><div class="card-h"><h2>Working sets per week</h2></div><div class="chart"><canvas id="setsWeekChart"></canvas></div></div>
+  </section>
+
+  <section class="grid two">
+    <div class="card"><div class="card-h"><h2>Run intensity</h2><span class="hint">minutes by session average HR · % of max HR</span></div><div class="chart"><canvas id="intensityChart"></canvas></div></div>
+    <div class="card"><div class="card-h"><h2>Aerobic efficiency</h2><span class="hint">metres per minute per heartbeat · higher = fitter</span></div><div class="chart"><canvas id="efChart"></canvas></div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Strength</h2><span class="hint">estimated 1-rep max (Epley) from your best working set each session</span></div>
+    <div id="lifts" class="lifts"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Recovery</h2><span class="hint">from COROS</span></div>
+    <div class="grid three inner">
+      <div><h3>HRV (ms)</h3><div class="chart"><canvas id="hrvChart"></canvas></div></div>
+      <div><h3>Resting HR (bpm)</h3><div class="chart"><canvas id="rhrChart"></canvas></div></div>
+      <div><h3>Sleep (h)</h3><div class="chart"><canvas id="sleepChart"></canvas></div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Nutrition &amp; body</h2><span class="hint">from MacroFactor</span></div>
+    <div class="grid three inner">
+      <div><h3>Calories vs target</h3><div class="chart"><canvas id="calChart"></canvas></div></div>
+      <div><h3>Protein (g) vs target</h3><div class="chart"><canvas id="protChart"></canvas></div></div>
+      <div><h3>Weight (kg) · scale and trend</h3><div class="chart"><canvas id="weightChart"></canvas></div></div>
+    </div>
+  </section>
+
+  <section class="grid two">
+    <div class="card"><div class="card-h"><h2>Recent runs</h2></div><div class="table-wrap"><table id="runsTable"></table></div></div>
+    <div class="card"><div class="card-h"><h2>Soreness log</h2><span class="hint">last 90 days</span></div><div class="table-wrap"><table id="soreTable"></table></div></div>
+  </section>
+</main>
+<footer class="foot" id="foot"></footer>
+<script src="/static/bodymap.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

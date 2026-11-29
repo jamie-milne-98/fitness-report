@@ -1,0 +1,151 @@
+"""FastAPI app: JSON API + serves the dashboard. Run: uvicorn backend.app:app --port 8000"""
+import os
+import threading
+import time
+import traceback
+from datetime import date, datetime
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from pydantic import BaseModel, Field  # noqa: E402
+
+from . import db, metrics  # noqa: E402
+from .sources import coros, hevy, macrofactor, strava  # noqa: E402
+
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
+SOURCES = {"coros": coros, "strava": strava, "hevy": hevy, "macrofactor": macrofactor}
+REQUIRED_ENV = {
+    "coros": ["COROS_EMAIL", "COROS_PASSWORD"],
+    "strava": ["STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET"],
+    "hevy": ["HEVY_API_KEY"],
+    "macrofactor": ["MACROFACTOR_EMAIL", "MACROFACTOR_PASSWORD"],
+}
+
+db.init()
+app = FastAPI(title="Fitness Report")
+app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
+_sync_lock = threading.Lock()
+
+
+def configured(name: str) -> bool:
+    return all(os.getenv(k) for k in REQUIRED_ENV[name])
+
+
+def run_sync(names=None) -> dict:
+    results = {}
+    with _sync_lock:
+        if any(configured(n) for n in names or SOURCES):
+            with db.session() as c:  # first real sync replaces the demo dataset entirely
+                if db.kv_get(c, "demo"):
+                    for t in ("activities", "workouts", "workout_sets", "exercise_templates", "daily_health",
+                              "nutrition", "weight", "steps", "soreness"):
+                        c.execute(f"DELETE FROM {t}")
+                    db.kv_set(c, "macrofactor.goals", None)
+                    db.kv_set(c, "demo", False)
+        for name in names or SOURCES:
+            if not configured(name):
+                results[name] = {"status": "not configured"}
+                continue
+            try:
+                results[name] = {"status": "ok", **SOURCES[name].sync()}
+            except Exception as e:  # one broken source must not block the others
+                traceback.print_exc()
+                results[name] = {"status": "error", "error": str(e)}
+            results[name]["at"] = datetime.now().isoformat(timespec="minutes")
+        with db.session() as c:
+            state = db.kv_get(c, "last_sync") or {}
+            state.update(results)
+            db.kv_set(c, "last_sync", state)
+            if any(r["status"] == "ok" for r in results.values()):
+                db.kv_set(c, "demo", False)
+    return results
+
+
+@app.on_event("startup")
+def _auto_sync():
+    hours = float(os.getenv("AUTO_SYNC_HOURS", 0) or 0)
+    if hours > 0:
+        def loop():
+            while True:
+                run_sync()
+                time.sleep(hours * 3600)
+        threading.Thread(target=loop, daemon=True).start()
+
+
+@app.get("/", response_class=HTMLResponse)
+def index():
+    return FileResponse(FRONTEND / "index.html")
+
+
+@app.get("/api/report")
+def report(days: int = 180):
+    return metrics.build(max(14, min(days, 730)))
+
+
+@app.get("/api/status")
+def status():
+    with db.session() as c:
+        last = db.kv_get(c, "last_sync") or {}
+        strava_ok = bool(db.kv_get(c, "strava.token"))
+    return {name: {"configured": configured(name), "last": last.get(name),
+                   **({"connected": strava_ok} if name == "strava" else {})} for name in SOURCES}
+
+
+@app.post("/api/sync")
+def sync_all(source: str | None = None):
+    if source and source not in SOURCES:
+        raise HTTPException(404, "unknown source")
+    return run_sync([source] if source else None)
+
+
+@app.get("/auth/strava")
+def strava_auth(request: Request):
+    return RedirectResponse(strava.authorize_url(str(request.url_for("strava_callback"))))
+
+
+@app.get("/auth/strava/callback", name="strava_callback")
+def strava_callback(code: str | None = None, error: str | None = None):
+    if error or not code:
+        raise HTTPException(400, f"Strava authorisation failed: {error}")
+    strava.exchange_code(code)
+    run_sync(["strava"])
+    return RedirectResponse("/")
+
+
+class SorenessIn(BaseModel):
+    date: str = Field(default_factory=lambda: date.today().isoformat())
+    region: str
+    side: str = "both"
+    level: int = Field(ge=0, le=10)
+    kind: str = "doms"
+    note: str | None = None
+
+
+@app.get("/api/soreness")
+def soreness_list(region: str | None = None):
+    with db.session() as c:
+        q = "SELECT * FROM soreness" + (" WHERE region = ?" if region else "") + " ORDER BY date DESC, id DESC LIMIT 500"
+        return [dict(r) for r in c.execute(q, (region,) if region else ())]
+
+
+@app.post("/api/soreness")
+def soreness_add(s: SorenessIn):
+    if s.side not in ("left", "right", "both") or s.kind not in ("doms", "tight", "pain", "injury"):
+        raise HTTPException(422, "bad side or kind")
+    with db.session() as c:
+        cur = c.execute("INSERT INTO soreness(date, region, side, level, kind, note) VALUES (?,?,?,?,?,?)",
+                        (s.date, s.region, s.side, s.level, s.kind, s.note))
+        return {"id": cur.lastrowid}
+
+
+@app.delete("/api/soreness/{sid}")
+def soreness_delete(sid: int):
+    with db.session() as c:
+        c.execute("DELETE FROM soreness WHERE id = ?", (sid,))
+    return {"ok": True}

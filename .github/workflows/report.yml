@@ -1,0 +1,80 @@
+# Syncs all sources and deploys the private dashboard to Cloudflare Pages.
+# Every credential comes from encrypted repository secrets (Settings > Secrets and variables > Actions).
+name: Build report
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"   # every 3 hours
+  workflow_dispatch:          # manual run, and the dashboard's Sync button
+
+permissions:
+  contents: read
+
+concurrency:
+  group: report
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      KV_NAMESPACE_ID: ${{ secrets.KV_NAMESPACE_ID }}
+      PROJECT: fitness-report
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Sync sources and build site
+        env:
+          HEVY_API_KEY: ${{ secrets.HEVY_API_KEY }}
+          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
+          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
+          STRAVA_REFRESH_TOKEN: ${{ secrets.STRAVA_REFRESH_TOKEN }}
+          COROS_EMAIL: ${{ secrets.COROS_EMAIL }}
+          COROS_PASSWORD: ${{ secrets.COROS_PASSWORD }}
+          COROS_API_HOST: ${{ vars.COROS_API_HOST || 'teameuapi.coros.com' }}
+          MACROFACTOR_EMAIL: ${{ secrets.MACROFACTOR_EMAIL }}
+          MACROFACTOR_PASSWORD: ${{ secrets.MACROFACTOR_PASSWORD }}
+          TZ_NAME: ${{ vars.TZ_NAME || 'Europe/London' }}
+          MAX_HR: ${{ vars.MAX_HR || '190' }}
+          REST_HR: ${{ vars.REST_HR }}
+        run: python -m backend.cloud build
+
+      - name: Configure Pages project
+        env:
+          ACCESS_TEAM_DOMAIN: ${{ secrets.ACCESS_TEAM_DOMAIN }}
+          ACCESS_AUD: ${{ secrets.ACCESS_AUD }}
+          ALLOWED_EMAIL: ${{ secrets.ALLOWED_EMAIL }}
+          GH_DISPATCH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > wrangler.toml <<TOML
+          name = "$PROJECT"
+          pages_build_output_dir = "site"
+          compatibility_date = "2025-01-01"
+
+          [[kv_namespaces]]
+          binding = "FITNESS_KV"
+          id = "$KV_NAMESPACE_ID"
+          TOML
+          npx --yes wrangler@4 pages project create "$PROJECT" --production-branch main >/dev/null 2>&1 || true
+          # Secrets file lives only on the runner and is deleted straight after upload
+          python - <<'PY'
+          import json, os
+          keys = ["ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "ALLOWED_EMAIL", "GH_DISPATCH_TOKEN", "GH_REPO"]
+          json.dump({k: os.environ[k] for k in keys if os.environ.get(k)}, open("/tmp/pages-secrets.json", "w"))
+          PY
+          npx --yes wrangler@4 pages secret bulk /tmp/pages-secrets.json --project-name "$PROJECT" >/dev/null
+          rm -f /tmp/pages-secrets.json
+
+      - name: Deploy
+        run: npx --yes wrangler@4 pages deploy site --project-name "$PROJECT" --branch main --commit-dirty=true
