@@ -43,7 +43,7 @@ Open a notes app or text file on your computer to hold values **temporarily** wh
 This lets GitHub upload the site and read/write the soreness storage, and nothing else.
 1. Top-right of the Cloudflare dashboard: click the **person icon** → **My Profile**.
 2. Left menu: **API Tokens** → **Create Token**.
-3. Scroll to the bottom: **Create Custom Token** → **Get started**.
+3. You'll be offered templates (*Read all resources*, *Workers AI*, *Edit Cloudflare Workers*…). **Don't use any of them.** Choose **Start from scratch (custom)** (on older screens: **Create Custom Token** → **Get started**). The templates either can't deploy or give far more access than needed.
 4. **Token name:** `fitness-report GitHub`
 5. **Permissions**. Add two rows, using **+ Add more** for the second:
 
@@ -53,6 +53,7 @@ This lets GitHub upload the site and read/write the soreness storage, and nothin
    | Account | Workers KV Storage | Edit |
 
 6. **Account Resources:** Include → *your account*.
+   - **Zone Resources** (if shown): leave empty. **Client IP filtering:** leave blank, because GitHub's servers change IP. **TTL:** optional; if you set an end date, add a calendar reminder to replace the token before it expires.
 7. Leave everything else as it is → **Continue to summary** → **Create Token**.
 8. **Copy the token now.** Cloudflare only shows it once. Save as **CLOUDFLARE_API_TOKEN**.
 
