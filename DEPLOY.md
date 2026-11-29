@@ -211,10 +211,14 @@ The usual *Create application* screen only offers domains you own, and `pages.de
 1. Open the application that was just created (named after `fitness-report`) → **Edit** / **Configure**.
 2. In the **hostname / application domain** section, change `*.fitness-report-ei5.pages.dev` to **`fitness-report-ei5.pages.dev`**: clear the `*` subdomain box, or delete the `*.` if it's one field.
    - If there's an **Add hostname/domain** button, add `*.fitness-report-ei5.pages.dev` back as a second entry so previews stay protected too. If not, skip it; the site's own check still blocks preview addresses.
-3. **Session duration:** **1 month**, so your phone isn't asked every day.
+3. **Session duration:** **1 month**, so your phone isn't asked every day (the default is 24 hours). Two other settings can override this:
+   - the **policy's** own session duration: set it to **Same as application session timeout** (step 4);
+   - a **global session timeout** (Cloudflare One → **Settings → Authentication**): leave it unset, or set it to 1 month or longer.
+   Keeping 24 hours is fine too; you'll just enter an email code once a day.
 4. **Policies** (tab or section): exactly one rule:
    - **Action:** Allow
    - **Include** → **Emails** → your **ALLOWED_EMAIL**
+   - **Session duration** on the policy: **Same as application session timeout**
    - Remove anything else, e.g. *Everyone*, an email domain, or a "login methods" group.
 5. **Save**.
 
