@@ -175,7 +175,7 @@ The Strava token is now stored in Cloudflare and renews itself. You never handle
 
 ### Step 14: Find your site's address
 1. Cloudflare dashboard → **Workers & Pages** → click **fitness-report**.
-2. Note the address, normally `fitness-report.pages.dev`. If that name was already taken by someone else, it has extra letters, e.g. `fitness-report-4xk.pages.dev`. Use *your* address from here on.
+2. Note the address, normally `fitness-report.pages.dev`. If that name was already taken by someone else, it has extra letters. **Yours is `fitness-report-ei5.pages.dev`.** Use *your* address from here on.
 3. Open it. You should see **"Not configured: Cloudflare Access settings are missing."**
 
    **That's correct.** The site refuses to show anything until the login in Part F is set up.
@@ -184,53 +184,55 @@ The Strava token is now stored in Cloudflare and renews itself. You never handle
 
 ## Part F: Lock it to your email (10 min)
 
-### Step 15: Turn on Cloudflare Zero Trust (one time)
-1. Cloudflare dashboard → left menu **Zero Trust**.
-2. If it's your first time:
-   - pick a **team name**, e.g. `jamie-fitness` (this becomes `jamie-fitness.cloudflareaccess.com`)
-   - choose the **Free** plan
-   - it may ask for a card; the Free plan is £0 for up to 50 users
-3. Save `<your-team-name>.cloudflareaccess.com` as **ACCESS_TEAM_DOMAIN**.
-   - Forgot it? Zero Trust → **Settings** → **Custom Pages**. It's shown as *Team domain*.
+Cloudflare's newer dashboard calls this area **Cloudflare One** (formerly *Zero Trust*). Its left menu has sections like *Access controls*, *Team & Resources* and *Settings*.
 
-### Step 16: Check the email-code login is on
-Zero Trust → **Settings** → **Authentication** → under *Login methods* you should see **One-time PIN**. If it's missing: **Add new** → **One-time PIN** → **Save**.
+> **Ignore "Team & Resources"** (Application library, Devices, Users). It's for companies managing staff and devices. You'll appear under *Users* automatically after your first login. Don't install the WARP device app; it isn't needed.
 
-### Step 17: Create the login screen for your site
-The easiest route is from the Pages project:
-1. Cloudflare dashboard → **Workers & Pages** → **fitness-report** → **Settings** tab.
-2. Find **Access policy** → **Enable access policy** (or **Manage**).
+Your site address from Step 14 is used below. Yours is **`fitness-report-ei5.pages.dev`**.
 
-   This creates an Access application that protects *preview* addresses (`*.fitness-report.pages.dev`). Now extend it to the main address:
+### Step 15: Find your team domain
+You won't be asked to choose a team name. Cloudflare creates one automatically.
+1. Cloudflare dashboard → **Zero Trust** / **Cloudflare One**.
+2. Left menu → **Settings** (near the bottom) → find **Team name and domain**. You can rename it here if you like.
+3. Save the full domain, e.g. `something.cloudflareaccess.com` (no `https://`), as **ACCESS_TEAM_DOMAIN**.
+   - If it asks you to choose a **plan** at any point, pick **Free** (£0, up to 50 users; it may ask for a card but won't charge it).
 
-3. Click **Manage**. This takes you to Zero Trust → Access → Applications → your app → **Configure**/**Edit**.
-4. Under **Application domain / public hostname**, you'll see subdomain `*` and domain `fitness-report.pages.dev`.
-   - **Delete the `*`**, so it reads just `fitness-report.pages.dev` (use your real address from Step 14).
-   - If there's an **Add domain** button, add a second one with `*` so preview addresses stay covered too. If there isn't, skip it; the site's own check blocks preview addresses anyway.
-5. **Session duration:** set **1 month**, so your phone doesn't ask for a code every day.
-6. **Policies** tab: open the policy (or **Add a policy**) and make it:
+### Step 16: Email-code login (usually nothing to do)
+**One-time PIN** (a code emailed to you) is on by default. Only if Step 21 doesn't offer an email code: go to **Settings → Authentication**, or **Integrations → Identity providers** on some layouts → **Login methods** → **Add** → **One-time PIN** → **Save**.
+
+### Step 17: Create the login screen (start from the Pages project)
+The usual *Create application* screen only offers domains you own, and `pages.dev` isn't one, so start from the Pages project instead:
+1. Main Cloudflare dashboard → **Workers & Pages** → **fitness-report** → **Settings**.
+2. Find **Access policy** → **Enable access policy**. This creates an Access application covering preview addresses (`*.fitness-report-ei5.pages.dev`).
+3. Go to **Cloudflare One** → **Access controls** → **Applications** → open the new application (named after the project).
+4. Under **public hostname / application domain**: change `*.fitness-report-ei5.pages.dev` to **`fitness-report-ei5.pages.dev`** (delete the `*` and the dot). This protects your main address.
+   - If there's an option to **add another hostname**, add `*.fitness-report-ei5.pages.dev` too. If not, skip it; the site's own check still blocks preview addresses.
+5. **Session duration:** **1 month**, so your phone isn't asked every day.
+6. **Policies** (tab or section in the app): make sure there's exactly one rule:
    - **Action:** Allow
    - **Include** → **Emails** → your **ALLOWED_EMAIL**
-   - Remove any other Include rules, e.g. "Everyone" or an email domain.
+   - Remove anything else, e.g. *Everyone*, an email domain, or a "login methods" group.
 7. **Save**.
 
+*No **Access policy** option in the Pages project settings?* Take a screenshot of that Settings page and ask Claude; Cloudflare moves this occasionally.
+
 ### Step 18: Copy the application's AUD tag
-Zero Trust → **Access** → **Applications** → click your app → on the **Overview** (or Basic information) tab, copy **Application Audience (AUD) Tag**, a long hex string. Save as **ACCESS_AUD**.
+Cloudflare One → **Access controls** → **Applications** → your app → **Overview** / **Basic information** → copy **Application Audience (AUD) Tag** (a long hex string). Save as **ACCESS_AUD**.
 
 ### Step 19: Add the last two secrets to GitHub
 https://github.com/jamie-milne-98/fitness-report/settings/secrets/actions → **New repository secret**:
-- [ ] `ACCESS_TEAM_DOMAIN`, e.g. `jamie-fitness.cloudflareaccess.com` (no `https://`)
+- [ ] `ACCESS_TEAM_DOMAIN`, e.g. `something.cloudflareaccess.com` (no `https://`)
 - [ ] `ACCESS_AUD`
 
 ### Step 20: Rebuild
 Actions → **Build report** → **Run workflow**. Wait for the green tick.
 
 ### Step 21: Test the lock (don't skip this)
-1. Open your site address. You get a **Cloudflare sign-in page** → enter your email → type the code from your inbox → the dashboard loads. ✅
+1. Open `https://fitness-report-ei5.pages.dev`. You get a **Cloudflare sign-in page** → enter your email → type the code from your inbox → the dashboard loads. ✅
 2. Open the address in a **private/incognito window** → you should get the sign-in page, *not* the dashboard. ✅
 3. In that private window, enter a **different** email → it should be refused (no code arrives, or "access denied"). ✅
 
-If step 2 shows your dashboard without asking you to sign in, **stop**. Re-check Step 17 (the `*` probably wasn't removed).
+If step 2 shows your dashboard without asking you to sign in, **stop**. Re-check Step 17.4 (the `*` probably wasn't removed). Don't worry if you see **"Forbidden"** or **"Not configured"** instead: that's the site's own lock working while Access is being set up.
 
 ---
 
