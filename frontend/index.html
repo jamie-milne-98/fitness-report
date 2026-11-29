@@ -34,6 +34,11 @@
 <main>
   <section class="tiles" id="tiles"></section>
 
+  <section class="card">
+    <div class="card-h"><h2>This week</h2><span class="hint" id="weekHint"></span></div>
+    <div class="table-wrap"><table id="weekTable" class="scorecard"></table></div>
+  </section>
+
   <section class="grid two">
     <div class="card">
       <div class="card-h"><h2>Readiness</h2><span class="hint">estimate · mean of components</span></div>
@@ -70,6 +75,26 @@
   </section>
 
   <section class="card">
+    <div class="card-h"><h2>Daily rhythm</h2><span class="hint">when you train, eat and sleep · last 12 weeks</span></div>
+    <div id="rhythmStats" class="stat-row"></div>
+    <div class="grid two inner">
+      <div><h3>Running start times</h3><div id="heatRun" class="heat"></div></div>
+      <div><h3>Gym start times</h3><div id="heatGym" class="heat"></div></div>
+    </div>
+    <div class="card-h sub-h"><h3>Eating window and sleep, last 30 days</h3><span class="hint">bars run from first to last meal, then bedtime to wake-up</span></div>
+    <div class="chart tall"><canvas id="timelineChart"></canvas></div>
+    <p class="hint" id="timelineNote"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>What moves your recovery</h2><span class="hint">your own days compared · associations, not proof</span></div>
+    <div class="grid two inner">
+      <div class="chart tall"><canvas id="effectsChart"></canvas></div>
+      <ul id="effectsList" class="insights"></ul>
+    </div>
+  </section>
+
+  <section class="card">
     <div class="card-h"><h2>Consistency</h2><span class="hint">daily training load, last 26 weeks</span></div>
     <div id="calendar" class="calendar"></div>
   </section>
@@ -85,8 +110,26 @@
   </section>
 
   <section class="card">
+    <div class="card-h"><h2>Running quality</h2><span class="hint">last 4 weeks</span></div>
+    <div id="runQuality" class="stat-row"></div>
+    <div class="grid two inner">
+      <div><h3>Longest run as a share of the week</h3><div class="chart short"><canvas id="longShareChart"></canvas></div></div>
+      <div><h3>Quality runs straight after leg days</h3><div class="table-wrap short-table"><table id="clashTable"></table></div></div>
+    </div>
+  </section>
+
+  <section class="card">
     <div class="card-h"><h2>Strength</h2><span class="hint">estimated 1-rep max (Epley) from your best working set each session</span></div>
     <div id="lifts" class="lifts"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Training balance</h2><span class="hint">average weekly working sets per muscle, last 4 weeks · shaded = 10–20 set guideline</span></div>
+    <div id="ratioRow" class="stat-row"></div>
+    <div class="grid two inner">
+      <div class="chart tall"><canvas id="setsMuscleChart"></canvas></div>
+      <div><h3>Lift progress</h3><div class="table-wrap"><table id="liftTable"></table></div></div>
+    </div>
   </section>
 
   <section class="card">
@@ -108,6 +151,12 @@
       <div><h3>Protein (g) vs target</h3><div class="chart"><canvas id="protChart"></canvas></div></div>
       <div><h3>Weight (kg) · scale and trend</h3><div class="chart"><canvas id="weightChart"></canvas></div></div>
     </div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Fuelling</h2><span class="hint">last 28 days · from MacroFactor</span></div>
+    <div id="fuelStats" class="stat-row"></div>
+    <div class="table-wrap"><table id="fuelTable"></table></div>
   </section>
 
   <section class="grid two">

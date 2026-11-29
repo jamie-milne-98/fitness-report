@@ -47,6 +47,16 @@ Open http://localhost:8000. The first run loads **demo data** so you can explore
 12. **Nutrition & body**: calories and protein against your MacroFactor targets, with MacroFactor's expenditure (TDEE) line; scale weight with a smoothed trend. Upload button and last-upload status on the card.
 13. Tables of recent runs and the soreness log.
 
+### Deeper analysis (`backend/analysis.py`)
+14. **This week**: scorecard of runs, distance, gym sessions, sets, rest days, sleep, HRV, resting HR, calories, protein and steps vs last week and your 4-week average (totals compared at this week's pace).
+15. **Daily rhythm**: heatmaps of when you start runs and gym sessions; bedtime and wake-up consistency, weekend "social jet lag"; eating window, last meal → bed gap and protein-rich meals per day; a 30-day timeline of eating window then sleep.
+16. **What moves your recovery**: compares your own days (e.g. trained after 7pm vs earlier, later vs earlier last meal, higher vs lower protein/carbs/load/steps, later bedtime) against next-morning HRV, that night's sleep and next-morning resting HR. Shows size, strength and number of days; associations, not proof.
+17. **Running quality**: easy-running share (80/20), longest run as a share of the week, training monotony, rest days and streaks, and hard/long runs scheduled the day of or after leg sessions.
+18. **Training balance**: weekly sets per muscle against the 10–20 set guideline; pull:push, hamstring:quad and lower:upper ratios; per-lift status (progressing / holding / stalled / regressing) with %/month trend.
+19. **Fuelling**: calories and macros on training vs rest vs long-run days, target hit rates, logging gaps, and intake-vs-expenditure prediction vs your actual weight trend.
+
+**Data these need:** sleep times come from COROS if your account's daily data includes them. The build log prints the field names COROS returns, so this can be checked. Meal times need a MacroFactor export that includes the food log with times. Everything else uses data already synced. Sections with missing data explain what's needed instead of showing blanks.
+
 Everything computed rather than measured is labelled in the page footer.
 
 ## Commands

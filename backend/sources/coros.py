@@ -59,6 +59,34 @@ def _ymd(v) -> str | None:
     return f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) == 8 and s.isdigit() else None
 
 
+def _sleep_fields(d: dict) -> dict:
+    """Sleep duration and window, if this account's daily data includes them. Field names aren't documented,
+    so look for plausible keys and sanity-check the units. Window is stored as local 'YYYY-MM-DDTHH:MM'."""
+    out = {}
+    for k, v in d.items():
+        kl = k.lower()
+        if "sleep" not in kl or not isinstance(v, (int, float)) or v <= 0:
+            continue
+        if any(w in kl for w in ("start", "begin", "bed", "fallasleep")) and "start" not in out:
+            out["start"] = v
+        elif any(w in kl for w in ("end", "wake", "getup")) and "end" not in out:
+            out["end"] = v
+        elif any(w in kl for w in ("time", "duration", "total")) and "min" not in out and "hrv" not in kl and "hr" != kl[-2:]:
+            out["min"] = v / 60 if v > 1500 else v  # seconds or minutes
+    res = {}
+    if out.get("min") and 120 <= out["min"] <= 900:
+        res["sleep_min"] = round(out["min"])
+    for key, col in (("start", "sleep_start"), ("end", "sleep_end")):
+        v = out.get(key)
+        if v and v > 1e12:
+            v /= 1000  # ms epoch
+        if v and 1e9 < v < 4e9:
+            from datetime import datetime as _dt
+            from .common import TZ
+            res[col] = _dt.fromtimestamp(v, TZ).strftime("%Y-%m-%dT%H:%M")
+    return res
+
+
 def sync(days_back: int = 365) -> dict:
     token = _login()
     n_act = n_days = 0
@@ -94,7 +122,9 @@ def sync(days_back: int = 365) -> dict:
         # Daily analysis: training load trend, resting HR, HRV where the account exposes them.
         try:
             data = _get(client, "/analyse/query")
+            field_names = set()
             for d in data.get("dayList") or []:
+                field_names.update(d.keys())
                 day = _ymd(d.get("happenDay"))
                 if not day:
                     continue
@@ -104,9 +134,12 @@ def sync(days_back: int = 365) -> dict:
                     "ati": _first(d, "ati"), "cti": _first(d, "cti"),
                     "vo2max": _first(d, "vo2max", "vo2Max"),
                     "recovery_pct": _first(d, "recoveryPct", "recovery"),
+                    **_sleep_fields(d),
                     "raw": json.dumps(d),
                 })
                 n_days += 1
         except (httpx.HTTPError, RuntimeError) as e:  # endpoint shape varies by firmware/account
             return {"activities": n_act, "days": n_days, "warning": f"daily metrics unavailable: {e}"}
-    return {"activities": n_act, "days": n_days}
+        with_sleep = c.execute("SELECT COUNT(*) FROM daily_health WHERE sleep_min IS NOT NULL").fetchone()[0]
+    # Field NAMES only (no values) go to the build log, to see what this account's daily data contains.
+    return {"activities": n_act, "days": n_days, "days_with_sleep": with_sleep, "daily_fields": sorted(field_names)}

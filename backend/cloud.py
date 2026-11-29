@@ -93,7 +93,8 @@ def build() -> int:
     print(f"macrofactor uploads found: {download_macrofactor_uploads()}")
     results = run_sync()
     for name, r in results.items():
-        print(f"{name}: {r['status']}" + (f" ({r['error']})" if r.get("error") else ""))
+        extras = {k: v for k, v in r.items() if k not in ("status", "error", "at")}
+        print(f"{name}: {r['status']}" + (f" ({r['error']})" if r.get("error") else "") + (f" {extras}" if extras else ""))
     if not any(r["status"] == "ok" for n, r in results.items() if n != "macrofactor"):
         print("No source synced; keeping the previous deployment.")
         return 1

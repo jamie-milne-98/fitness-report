@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS nutrition (
     calories REAL, protein REAL, carbs REAL, fat REAL, fiber REAL, sugar REAL,
     cal_target REAL, protein_target REAL, expenditure REAL
 );
+CREATE TABLE IF NOT EXISTS food_entries (  -- individual logged foods, only from exports that include times
+    date TEXT NOT NULL, minute INTEGER, name TEXT, calories REAL, protein REAL, carbs REAL, fat REAL
+);
+CREATE INDEX IF NOT EXISTS idx_food_date ON food_entries(date);
 CREATE TABLE IF NOT EXISTS weight (date TEXT PRIMARY KEY, weight_kg REAL, body_fat REAL, trend_kg REAL);
 CREATE TABLE IF NOT EXISTS steps (date TEXT PRIMARY KEY, steps INTEGER);
 
@@ -114,6 +118,7 @@ def session():
 MIGRATIONS = {  # columns added after the first release; ALTER is a no-op if they already exist
     "nutrition": ["cal_target REAL", "protein_target REAL", "expenditure REAL"],
     "weight": ["trend_kg REAL"],
+    "daily_health": ["sleep_start TEXT", "sleep_end TEXT"],  # local 'YYYY-MM-DDTHH:MM', keyed by wake-up date
 }
 
 

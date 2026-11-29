@@ -36,6 +36,10 @@ def classify_header(h) -> tuple[str | None, float]:
     target = "target" in h or "goal" in h or "budget" in h
     if h in ("date", "day") or h.startswith("date"):
         return "date", 1
+    if h in ("time", "hour", "logged at", "time logged", "meal time") or h.startswith("time"):
+        return "time", 1
+    if h in ("food", "food name", "name", "item", "description") or "food name" in h:
+        return "food_name", 1
     if "expenditure" in h or "tdee" in h:
         return ("expenditure" if not target else None), 1
     if "weight" in h:
@@ -88,7 +92,7 @@ def _dates(values) -> list:
         elif isinstance(v, date):
             out.append(v)
         elif isinstance(v, str) and v.strip():
-            s = v.strip()[:20].split("T")[0]
+            s = re.split(r"[T ]", v.strip()[:25])[0] if re.match(r"\d{4}-", v.strip()) else v.strip()[:20]
             d = None
             for f in fmts:
                 try:
@@ -100,6 +104,25 @@ def _dates(values) -> list:
         else:
             out.append(None)
     return out
+
+
+def _minute(v) -> int | None:
+    """Time of day from a cell: datetime/time objects, '08:15', '8:15 PM', '2026-11-29 08:15'."""
+    from datetime import time as _time
+    if isinstance(v, datetime):
+        return v.hour * 60 + v.minute if (v.hour or v.minute) else None
+    if isinstance(v, _time):
+        return v.hour * 60 + v.minute
+    if isinstance(v, float) and 0 <= v < 1:  # Excel fraction of a day
+        return round(v * 1440)
+    if isinstance(v, str):
+        m = re.search(r"(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?", v, re.I)
+        if m:
+            h, mi = int(m.group(1)), int(m.group(2))
+            ap = (m.group(3) or "").lower().replace(".", "")
+            h = h % 12 + (12 if ap == "pm" else 0) if ap else h
+            return h * 60 + mi if h < 24 and mi < 60 else None
+    return None
 
 
 def _tables(name: str, data: bytes):
@@ -121,7 +144,13 @@ def _tables(name: str, data: bytes):
 
 def parse(name: str, data: bytes) -> dict[str, dict]:
     """-> {"YYYY-MM-DD": {field: value}} merged across all sheets in the file."""
+    return parse_full(name, data)[0]
+
+
+def parse_full(name: str, data: bytes) -> tuple[dict[str, dict], list[dict]]:
+    """-> (daily values, timed food entries). Entries only come from food-log style sheets with a time."""
     daily: dict[str, dict] = {}
+    entries: list[dict] = []
     secondary: dict[str, dict] = {}  # sheets with repeated dates (food logs): summed, used only to fill gaps
     for rows in _tables(name, data):
         header_i = next((i for i, r in enumerate(rows[:15]) if any(classify_header(c)[0] == "date" for c in r)), None)
@@ -134,13 +163,23 @@ def parse(name: str, data: bytes) -> dict[str, dict]:
         body = [r for r in rows[header_i + 1:] if r and len(r) > date_col]
         dates = _dates([r[date_col] for r in body])
         repeated = len([d for d in dates if d]) != len({d for d in dates if d})
+        time_col = next((i for i, (f, _) in enumerate(cols) if f == "time"), None)
+        name_col = next((i for i, (f, _) in enumerate(cols) if f == "food_name"), None)
+        if repeated:
+            for r, d in zip(body, dates):
+                minute = _minute(r[time_col]) if time_col is not None and time_col < len(r) else _minute(r[date_col])
+                if not d or minute is None:
+                    continue
+                vals = {f: _num(r[i]) for i, (f, _) in enumerate(cols) if f in ("calories", "protein", "carbs", "fat") and i < len(r)}
+                entries.append({"date": d.isoformat(), "minute": minute,
+                                "name": str(r[name_col])[:80] if name_col is not None and name_col < len(r) and r[name_col] else None, **vals})
         sheet = defaultdict(dict)
         for r, d in zip(body, dates):
             if not d:
                 continue
             k = d.isoformat()
             for i, (field, mult) in enumerate(cols):
-                if not field or field == "date" or i >= len(r):
+                if not field or field in ("date", "time", "food_name") or i >= len(r):
                     continue
                 v = _num(r[i])
                 if v is None:
@@ -156,7 +195,7 @@ def parse(name: str, data: bytes) -> dict[str, dict]:
     for k, vals in secondary.items():
         for f, v in vals.items():
             daily.setdefault(k, {}).setdefault(f, v)
-    return daily
+    return daily, entries
 
 
 def import_days(c, days: dict[str, dict]) -> None:
@@ -171,14 +210,22 @@ def import_days(c, days: dict[str, dict]) -> None:
 def sync() -> dict:
     """Re-import every stored upload, oldest first (file names start with a sortable timestamp)."""
     files = sorted(p for p in IMPORT_DIR.glob("*") if p.suffix.lower() in (".xlsx", ".csv", ".zip")) if IMPORT_DIR.exists() else []
-    all_days, latest = {}, None
+    all_days, all_entries, latest = {}, {}, None
     for p in files:
-        days = parse(p.name, p.read_bytes())
+        days, entries = parse_full(p.name, p.read_bytes())
         for k, v in days.items():
             all_days.setdefault(k, {}).update(v)
+        by_date = defaultdict(list)
+        for e in entries:
+            by_date[e["date"]].append(e)
+        all_entries.update(by_date)  # newer file replaces a day's entries
         latest = p
     with db.session() as c:
         import_days(c, all_days)
+        for k, es in all_entries.items():
+            c.execute("DELETE FROM food_entries WHERE date = ?", (k,))
+            c.executemany("INSERT INTO food_entries(date, minute, name, calories, protein, carbs, fat) VALUES (?,?,?,?,?,?,?)",
+                          [(e["date"], e["minute"], e.get("name"), e.get("calories"), e.get("protein"), e.get("carbs"), e.get("fat")) for e in es])
         if latest:
             stamp = re.match(r"(\d{13})", latest.name)
             at = datetime.fromtimestamp(int(stamp.group(1)) / 1000).isoformat(timespec="minutes") if stamp \
@@ -188,7 +235,7 @@ def sync() -> dict:
                 "first_day": min(all_days) if all_days else None, "last_day": max(all_days) if all_days else None})
     if files and not all_days:
         raise RuntimeError("Uploaded MacroFactor file(s) had no recognisable date column. Use Data Export → Quick Export.")
-    return {"files": len(files), "days": len(all_days)}
+    return {"files": len(files), "days": len(all_days), "timed_food_days": len(all_entries)}
 
 
 def save_upload(filename: str, data: bytes) -> Path:

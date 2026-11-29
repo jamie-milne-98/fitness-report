@@ -41,13 +41,14 @@ def seed(days: int = 240) -> None:
     end = date.today()
     start = end - timedelta(days=days)
     with db.session() as c:
-        for t in ("activities", "workouts", "workout_sets", "exercise_templates", "daily_health",
+        for t in ("activities", "workouts", "workout_sets", "exercise_templates", "daily_health", "food_entries",
                   "nutrition", "weight", "steps", "soreness"):
             c.execute(f"DELETE FROM {t}")
         for tid, title, prim, sec, *_ in TEMPLATES:
             db.upsert(c, "exercise_templates", {"id": tid, "title": title, "type": "weight_reps",
                                                 "primary_muscle": prim, "secondary_muscles": json.dumps(sec)})
         wt, hard_yesterday = 81.5, False
+        evening_yesterday = late_meal_yesterday = False
         d = start
         while d <= end:
             k = d.isoformat()
@@ -57,13 +58,19 @@ def seed(days: int = 240) -> None:
             kind, title, spec = PLAN[d.weekday()]
             skip = rnd.random() < 0.08
             hard_today = False
+            # training times: mostly mornings; Upper B and the tempo run are often evenings
+            if kind == "gym":
+                sh, sm = (18, 30) if (title == "Upper B" and rnd.random() < 0.7) else (7, 0)
+            else:
+                sh, sm = {"Easy run": (7, 0), "Tempo run": (19, 15), "Long run": (9, 0), "Recovery run": (8, 30)}[title]
+            evening = sh >= 18 and not skip
             if kind == "gym" and not skip:
                 wid = f"demo-{k}"
                 dur = rnd.randint(55, 80) * 60
-                db.upsert(c, "workouts", {"id": wid, "title": title, "start_time": iso(d, 7), "end_time": iso(d, 7, 0)[:-1] + "Z",
+                db.upsert(c, "workouts", {"id": wid, "title": title, "start_time": iso(d, sh, sm), "end_time": None,
                                           "date": k, "duration_s": dur, "raw": "{}"})
                 c.execute("UPDATE workouts SET end_time = ? WHERE id = ?",
-                          ((datetime.fromisoformat(iso(d, 7)[:-1]) + timedelta(seconds=dur)).isoformat() + "Z", wid))
+                          ((datetime.fromisoformat(iso(d, sh, sm)[:-1]) + timedelta(seconds=dur)).isoformat() + "Z", wid))
                 for ei, tid in enumerate(spec):
                     _, name, _, _, base, reps = T[tid]
                     prog = base * (1 + 0.14 * t + 0.01 * math.sin(t * 20)) * (0.9 if week_in_block == 3 else 1)
@@ -83,7 +90,7 @@ def seed(days: int = 240) -> None:
                 dur = km * pace
                 load = dur / 60 * {"Easy run": 1.1, "Tempo run": 1.9, "Long run": 1.3, "Recovery run": 0.9}[title]
                 aid = f"coros:demo-{k}"
-                row = {"id": aid, "source": "coros", "start_time": iso(d, 17, 30), "date": k, "sport": "run", "name": title,
+                row = {"id": aid, "source": "coros", "start_time": iso(d, sh, sm), "date": k, "sport": "run", "name": title,
                        "duration_s": round(dur), "distance_m": km * 1000, "elevation_m": round(km * rnd.uniform(4, 14)),
                        "avg_hr": round(hr), "max_hr": round(hr + 18), "calories": round(km * 70),
                        "training_load": round(load), "duplicate_of": None, "raw": "{}"}
@@ -97,10 +104,11 @@ def seed(days: int = 240) -> None:
                                             "elevation_m": 350, "avg_hr": 112, "max_hr": 140, "calories": 600,
                                             "training_load": None, "duplicate_of": None, "raw": "{}"})
             fitness = 0.6 + 0.4 * t
+            late = evening_yesterday or late_meal_yesterday  # late training/eating -> worse next-morning recovery
             db.upsert_daily(c, "daily_health", k, {
-                "rhr": round(54 - 5 * t + (2.5 if hard_yesterday else 0) + rnd.uniform(-1.5, 1.5)),
-                "hrv": round(56 + 12 * t - (9 if hard_yesterday else 0) + rnd.uniform(-6, 6)),
-                "sleep_min": round(rnd.gauss(445, 35)), "sleep_deep_min": round(rnd.gauss(80, 15)),
+                "rhr": round(54 - 5 * t + (2.5 if hard_yesterday else 0) + (1.5 if late else 0) + rnd.uniform(-1.5, 1.5)),
+                "hrv": round(56 + 12 * t - (6 if hard_yesterday else 0) - (7 if late else 0) + rnd.uniform(-6, 6)),
+                "sleep_deep_min": round(rnd.gauss(80, 15)),
                 "recovery_pct": round(min(100, 70 + 25 * fitness - (25 if hard_yesterday else 0) + rnd.uniform(-8, 8))),
                 "vo2max": round(50 + 3.5 * t, 1),
             })
@@ -109,7 +117,27 @@ def seed(days: int = 240) -> None:
             prot = round(rnd.gauss(162, 18))
             fat = round(rnd.gauss(78, 12))
             db.upsert_daily(c, "nutrition", k, {"calories": cal, "protein": prot, "fat": fat,
-                                                "carbs": round((cal - prot * 4 - fat * 9) / 4), "fiber": round(rnd.gauss(32, 6))})
+                                                "carbs": round((cal - prot * 4 - fat * 9) / 4), "fiber": round(rnd.gauss(32, 6)),
+                                                "cal_target": cal_target, "protein_target": 165,
+                                                "expenditure": round(2600 + 60 * t + rnd.uniform(-30, 30))})
+            # timed food log: 4-5 eating occasions; dinner later after evening sessions
+            dinner = (21 * 60 + 15) if evening else rnd.choice([18 * 60 + 45, 19 * 60 + 15, 19 * 60 + 45])
+            meals = [(rnd.randint(7 * 60 + 20, 8 * 60 + 40), 0.22, 0.25), (rnd.randint(12 * 60 + 20, 13 * 60 + 40), 0.28, 0.3),
+                     (rnd.randint(15 * 60 + 30, 16 * 60 + 30), 0.1, 0.07), (dinner, 0.32, 0.33)]
+            if rnd.random() < 0.35:
+                meals.append((rnd.randint(21 * 60 + 30, 22 * 60 + 30), 0.08, 0.05))
+            for minute, kf, pf in meals:
+                c.execute("INSERT INTO food_entries(date, minute, name, calories, protein) VALUES (?,?,?,?,?)",
+                          (k, minute, None, round(cal * kf), round(prot * pf)))
+            late_meal_today = max(m[0] for m in meals) >= 21 * 60
+            # tonight's sleep, stored on tomorrow's (wake-up) date
+            weekend_night = d.weekday() in (4, 5)
+            bed_min = 22 * 60 + 45 + (75 if weekend_night else 0) + (35 if evening else 0) + rnd.randint(-25, 25)
+            asleep = round(rnd.gauss(445, 30)) - (25 if evening or late_meal_today else 0)
+            bed_dt = datetime(d.year, d.month, d.day) + timedelta(minutes=bed_min)
+            wake_dt = bed_dt + timedelta(minutes=asleep + rnd.randint(15, 40))
+            db.upsert_daily(c, "daily_health", (d + timedelta(days=1)).isoformat(), {
+                "sleep_min": asleep, "sleep_start": bed_dt.strftime("%Y-%m-%dT%H:%M"), "sleep_end": wake_dt.strftime("%Y-%m-%dT%H:%M")})
             wt += -0.022 + rnd.uniform(-0.01, 0.01)
             if rnd.random() < 0.85:
                 db.upsert_daily(c, "weight", k, {"weight_kg": round(wt + rnd.gauss(0, 0.45), 1)})
@@ -119,6 +147,7 @@ def seed(days: int = 240) -> None:
                 c.execute("INSERT INTO soreness(date, region, side, level, kind, note) VALUES (?,?,?,?,?,?)",
                           (nd, rnd.choice(["quadriceps", "glutes", "hamstrings"]), "both", rnd.randint(3, 7), "doms", None))
             hard_yesterday = hard_today
+            evening_yesterday, late_meal_yesterday = evening, late_meal_today
             d += timedelta(days=1)
 
         y = (end - timedelta(days=1)).isoformat()

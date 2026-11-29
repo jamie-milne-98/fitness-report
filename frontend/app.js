@@ -104,6 +104,7 @@
     renderNutrition(daily);
     renderTables(runs);
     renderFooter(D);
+    if (D.analysis) renderAnalysis(D.analysis);
   }
 
   // ---------- tiles ----------
@@ -174,12 +175,20 @@
       </div></div>`;
   }
 
+  const INS_ICON = { warning: "!", critical: "!", good: "✓", info: "i" };
+  const INS_WORD = { warning: "Warning", critical: "Attention", good: "Good", info: "Info" };
+  const insItem = (i) => `<li><span class="ic ${i.level}" title="${INS_WORD[i.level]}" aria-label="${INS_WORD[i.level]}">${INS_ICON[i.level]}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></li>`;
   function renderInsights(list) {
-    const icon = { warning: "!", critical: "!", good: "✓", info: "i" };
-    const word = { warning: "Warning", critical: "Attention", good: "Good", info: "Info" };
-    $("#insights").innerHTML = list.length ? list.map((i) =>
-      `<li><span class="ic ${i.level}" title="${word[i.level]}" aria-label="${word[i.level]}">${icon[i.level]}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></li>`).join("")
-      : '<li><span class="ic good">✓</span><div><b>Nothing flagged</b><span>Load, recovery and nutrition look balanced.</span></div></li>';
+    const SHOW = 6;
+    if (!list.length) {
+      $("#insights").innerHTML = '<li><span class="ic good">✓</span><div><b>Nothing flagged</b><span>Load, recovery and nutrition look balanced.</span></div></li>';
+      return;
+    }
+    const open = state.insightsOpen || list.length <= SHOW;
+    $("#insights").innerHTML = (open ? list : list.slice(0, SHOW)).map(insItem).join("") +
+      (list.length > SHOW ? `<li><span></span><button class="more-btn" id="insMore">${open ? "Show fewer" : `Show all ${list.length}`}</button></li>` : "");
+    const b = $("#insMore");
+    if (b) b.onclick = () => { state.insightsOpen = !open; renderInsights(list); };
   }
 
   // ---------- body map ----------
@@ -481,6 +490,195 @@
   function renderFooter(D) {
     const ls = Object.entries(D.last_sync || {}).map(([k, v]) => `${k}: ${v.status}${v.at ? " " + v.at.replace("T", " ") : ""}${v.error ? " (" + esc(v.error) + ")" : ""}`).join(" · ");
     $("#foot").innerHTML = `${ls ? "Last sync: " + ls + "<br>" : ""}Estimates: run load uses COROS training load when available, otherwise Banister TRIMP from average HR (max ${D.settings.max_hr}, rest ${D.settings.rest_hr} bpm). Gym load is session-RPE (duration × average RPE × 0.25). e1RM uses the Epley formula. Readiness is a simple average of the listed components, not a medical measure.`;
+  }
+
+
+  // ---------- v2: deeper analysis ----------
+  const hm = (h) => { if (h == null) return "–"; h = ((h % 24) + 24) % 24; const m = Math.round((h % 1) * 60); return `${String(Math.floor(h) + (m === 60 ? 1 : 0)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+  const pct = (v) => (v == null ? "–" : Math.round(v * 100) + "%");
+  const pill = (level, text) => `<span class="pill ${level}">${{ good: "✓", warning: "!", critical: "!", info: "i" }[level] || ""} ${esc(text)}</span>`;
+  const stat = (label, value, unit = "", note = "", pillHtml = "") =>
+    `<div class="stat"><div class="l">${esc(label)}</div><div class="v">${value}<small> ${esc(unit)}</small></div>${pillHtml}${note ? `<div class="t">${esc(note)}</div>` : ""}</div>`;
+
+  function renderAnalysis(A) {
+    renderWeek(A.week);
+    renderRhythm(A.rhythm);
+    renderEffects(A.effects);
+    renderRunQuality(A.running);
+    renderBalance(A.balance);
+    renderFuel(A.fuel);
+  }
+
+  function renderWeek(W) {
+    $("#weekHint").textContent = `Mon–today (${W.days_in} of 7 days) vs last week vs your previous 4-week average`;
+    const rows = W.rows.filter((r) => r.this != null || r.last != null || r.avg4 != null);
+    $("#weekTable").innerHTML = `<thead><tr><th>Metric</th><th class="num">This week</th><th class="num">Last week</th><th class="num">4-wk avg</th></tr></thead><tbody>${
+      rows.map((r) => {
+        // totals are compared at this week's pace; averages directly
+        const cur = r.total && r.this != null ? r.this * 7 / W.days_in : r.this;
+        let delta = "";
+        if (cur != null && r.avg4 && r.key !== "rest_days") {
+          const d = (cur - r.avg4) / r.avg4;
+          if (Math.abs(d) >= 0.05) {
+            const cls = r.better == null ? "" : (d > 0) === r.better ? "up" : "down";
+            delta = `<span class="delta ${cls}">${d > 0 ? "▲" : "▼"} ${Math.round(Math.abs(d) * 100)}%${r.total ? " pace" : ""}</span>`;
+          }
+        }
+        const f = (v) => (v == null ? "–" : fmt(v, r.dp) + (r.unit ? " " + r.unit : ""));
+        return `<tr><td>${esc(r.label)}</td><td class="num">${f(r.this)}${delta}</td><td class="num">${f(r.last)}</td><td class="num">${f(r.avg4)}</td></tr>`;
+      }).join("")}</tbody>`;
+  }
+
+  function heatmap(el, cells, ramp) {
+    const H0 = 5, H1 = 23, cw = 22, ch = 18, left = 34, top = 16;
+    const max = Math.max(1, ...cells.map((c) => c.n));
+    const by = {}; cells.forEach((c) => (by[c.wd + "-" + c.h] = c.n));
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let s = `<svg viewBox="0 0 ${left + (H1 - H0 + 1) * cw} ${top + 7 * ch + 4}" role="img" aria-label="Session start times by weekday and hour">`;
+    for (let h = H0; h <= H1; h += 3) s += `<text x="${left + (h - H0) * cw + 2}" y="11" font-size="10" fill="${css("--ink-2")}">${String(h).padStart(2, "0")}</text>`;
+    days.forEach((d, wd) => {
+      s += `<text x="0" y="${top + wd * ch + 13}" font-size="10" fill="${css("--ink-2")}">${d}</text>`;
+      for (let h = H0; h <= H1; h++) {
+        const n = by[wd + "-" + h] || 0;
+        const col = n ? ramp[Math.min(6, 1 + Math.floor((n / max) * 5.99))] : ramp[0];
+        s += `<rect x="${left + (h - H0) * cw}" y="${top + wd * ch}" width="${cw - 2}" height="${ch - 2}" rx="2" fill="${col}"><title>${d} ${String(h).padStart(2, "0")}:00 · ${n} session${n === 1 ? "" : "s"}</title></rect>`;
+      }
+    });
+    el.innerHTML = cells.length ? s + "</svg>" : '<div class="empty">No sessions in the last 12 weeks.</div>';
+  }
+
+  function renderRhythm(R) {
+    const st = [];
+    const t = R.typical || {};
+    if (t.run) st.push(stat("Typical run start", hm(t.run.median), "", `${pct(t.run.evening_share)} after 7pm · spread ±${fmt(t.run.sd, 1)} h`));
+    if (t.gym) st.push(stat("Typical gym start", hm(t.gym.median), "", `${pct(t.gym.evening_share)} after 7pm · spread ±${fmt(t.gym.sd, 1)} h`));
+    if (R.sleep) {
+      st.push(stat("Average bedtime", hm(R.sleep.bed_avg), "", `varies ±${R.sleep.bed_sd_min} min`,
+        pill(R.sleep.bed_sd_min <= 45 ? "good" : R.sleep.bed_sd_min <= 75 ? "warning" : "critical", R.sleep.bed_sd_min <= 45 ? "consistent" : "inconsistent")));
+      st.push(stat("Average wake-up", hm(R.sleep.wake_avg), "", `varies ±${R.sleep.wake_sd_min} min`));
+      if (R.sleep.weekend_shift_min != null) st.push(stat("Weekend bedtime shift", (R.sleep.weekend_shift_min > 0 ? "+" : "") + R.sleep.weekend_shift_min, "min", "Fri/Sat vs other nights",
+        pill(Math.abs(R.sleep.weekend_shift_min) <= 45 ? "good" : "warning", Math.abs(R.sleep.weekend_shift_min) <= 45 ? "small" : "social jet lag")));
+    }
+    if (R.meals) {
+      st.push(stat("Eating window", fmt(R.meals.window_avg, 1), "h", `${hm(R.meals.first_avg)} → ${hm(R.meals.last_avg)} on average`));
+      if (R.meals.gap_to_bed_avg != null) st.push(stat("Last meal → bed", fmt(R.meals.gap_to_bed_avg, 1), "h", "aim for 2–3 h",
+        pill(R.meals.gap_to_bed_avg >= 2 ? "good" : "warning", R.meals.gap_to_bed_avg >= 2 ? "ok" : "short")));
+      st.push(stat("Protein-rich meals", fmt(R.meals.protein_meals_avg, 1), "/ day", "meals with 25 g+ protein · aim 3–4",
+        pill(R.meals.protein_meals_avg >= 3 ? "good" : "warning", R.meals.protein_meals_avg >= 3 ? "on target" : "low")));
+    }
+    $("#rhythmStats").innerHTML = st.join("");
+    heatmap($("#heatRun"), (R.heat && R.heat.run) || [], SEQ());
+    heatmap($("#heatGym"), (R.heat && R.heat.gym) || [], HOT());
+
+    const end = state.data.range.end;
+    const days = Array.from({ length: 30 }, (_, i) => addDays(end, i - 29));
+    const meal = Object.fromEntries((R.meal_days || []).map((m) => [m.date, m]));
+    const night = Object.fromEntries((R.nights || []).map((n) => [n.night_of, n]));
+    const haveMeals = days.some((d) => meal[d]), haveSleep = days.some((d) => night[d]);
+    const notes = [];
+    if (!haveSleep) notes.push("Sleep times aren't available from COROS yet (the build log lists which daily fields COROS returns).");
+    if (!haveMeals) notes.push("Meal times need a MacroFactor export that includes the food log with times (Granular Export → food log).");
+    $("#timelineNote").textContent = notes.join(" ");
+    const o = base(); o.indexAxis = "x"; o.scales.y.beginAtZero = false; o.scales.y.min = 5; o.scales.y.max = 34; o.scales.y.reverse = true;
+    o.scales.y.ticks = { stepSize: 3, callback: (v) => hm(v) }; o.plugins.legend.display = true;
+    o.plugins.tooltip.callbacks = { label: (c) => c.raw ? `${c.dataset.label}: ${hm(c.raw[0])} → ${hm(c.raw[1])}` : "" };
+    o.plugins.tooltip.filter = (i) => i.raw != null;
+    chart("timelineChart", { type: "bar", data: { labels: days.map(shortDate), datasets: [
+      { label: "Eating window", data: days.map((d) => (meal[d] ? [meal[d].first, meal[d].last] : null)), backgroundColor: css("--other"), borderRadius: 3, barPercentage: 0.7, grouped: false },
+      { label: "Sleep", data: days.map((d) => (night[d] ? [night[d].bed, night[d].wake] : null)), backgroundColor: css("--seq-4"), borderRadius: 3, barPercentage: 0.7, grouped: false },
+    ] }, options: o });
+  }
+
+  function renderEffects(E) {
+    const shown = (E || []).filter((e) => e.strength !== "weak").slice(0, 8);
+    if (!shown.length) {
+      $("#effectsList").innerHTML = '<li><span class="ic info">i</span><div><b>Not enough paired days yet</b><span>Needs a few weeks of COROS recovery data alongside training, nutrition and sleep times.</span></div></li>';
+      chart("effectsChart", { type: "bar", data: { labels: [], datasets: [] }, options: base() });
+      return;
+    }
+    const label = (e) => (e.binary ? e.factor : `${e.hi_label[0].toUpperCase() + e.hi_label.slice(1)} ${e.factor.toLowerCase()}`) + ` → ${e.outcome}`;
+    const o = base(); o.indexAxis = "y"; o.scales.x.beginAtZero = true; o.scales.y.grid = { display: false };
+    o.scales.x.title = { display: true, text: "← worse recovery    better recovery →" };
+    o.scales.x.ticks = { display: false }; o.plugins.tooltip.callbacks = { label: (c) => {
+      const e = shown[c.dataIndex]; return `${e.diff > 0 ? "+" : ""}${e.diff} ${e.unit} (${e.strength}, ${e.n_hi + e.n_lo} days)`; } };
+    o.scales.y.ticks = { autoSkip: false, font: { size: 10 } };
+    chart("effectsChart", { type: "bar", data: { labels: shown.map(label), datasets: [{ label: "Effect", data: shown.map((e) => e.benefit),
+      backgroundColor: shown.map((e) => (e.benefit > 0 ? css("--seq-4") : css("--critical"))), borderRadius: 3, maxBarThickness: 18 }] }, options: o });
+    $("#effectsList").innerHTML = shown.slice(0, 5).map((e) => {
+      const good = e.benefit > 0;
+      const when = e.binary ? `On days you ${e.factor.toLowerCase().replace("training", "trained")}` : `On days with a ${e.hi_label} ${e.factor.toLowerCase()} than usual`;
+      return insItem({ level: good ? "good" : "warning", title: label(e),
+        detail: `${when}, ${e.outcome} was ${Math.abs(e.diff)} ${e.unit} ${e.diff > 0 ? "higher" : "lower"} on average (${good ? "better" : "worse"}). ${e.strength[0].toUpperCase() + e.strength.slice(1)} difference, ${e.n_hi + e.n_lo} days.` });
+    }).join("");
+  }
+
+  function renderRunQuality(R) {
+    const ls = R.long_share.length ? R.long_share[R.long_share.length - 1] : null;
+    $("#runQuality").innerHTML = [
+      stat("Easy running", pct(R.easy_share), "", "by session average HR · aim ~80%",
+        R.easy_share == null ? "" : pill(R.easy_share >= 0.75 ? "good" : "warning", R.easy_share >= 0.75 ? "polarised" : "too much intensity")),
+      stat("Longest run share", ls ? pct(ls.share) : "–", "", ls ? `${ls.longest} of ${ls.week_km} km last full week · aim ≤35%` : "no runs",
+        ls ? pill(ls.share <= 0.35 ? "good" : ls.share <= 0.45 ? "warning" : "critical", ls.share <= 0.35 ? "balanced" : "long run heavy") : ""),
+      stat("Training monotony", R.monotony == null ? "–" : fmt(R.monotony, 1), "", "last 7 days · above 2 = staleness risk",
+        R.monotony == null ? "" : pill(R.monotony < 1.5 ? "good" : R.monotony < 2 ? "warning" : "critical", R.monotony < 1.5 ? "varied" : "samey")),
+      stat("Rest days", fmt(R.rest_per_week, 1), "/ week", `current streak ${R.current_streak} days · longest ${R.longest_streak_8w}`,
+        pill(R.rest_per_week >= 1 ? "good" : "warning", R.rest_per_week >= 1 ? "ok" : "too few")),
+    ].join("");
+    const o = base(); o.scales.y.max = 1; o.scales.y.ticks = { callback: (v) => Math.round(v * 100) + "%", maxTicksLimit: 4 };
+    o.plugins.tooltip.callbacks = { label: (c) => { const w = R.long_share[c.dataIndex]; return `${pct(w.share)} · ${w.longest} of ${w.week_km} km`; } };
+    chart("longShareChart", { data: { labels: R.long_share.map((w) => "w/c " + shortDate(w.week)), datasets: [
+      line("35% guide", R.long_share.map(() => 0.35), css("--ink-2"), { borderDash: [4, 4], borderWidth: 1.5, pointHoverRadius: 0 }),
+      bar("Longest run share", R.long_share.map((w) => w.share), css("--run")),
+    ] }, options: o });
+    $("#clashTable").innerHTML = R.clashes.length ? `<thead><tr><th>Date</th><th>Run</th><th class="num">km</th><th>When</th></tr></thead><tbody>${
+      R.clashes.slice().reverse().map((c) => `<tr><td>${shortDate(c.date)}</td><td>${esc(c.run)}</td><td class="num">${fmt(c.km, 1)}</td><td>${esc(c.after)}</td></tr>`).join("")}</tbody>`
+      : '<tbody><tr><td class="hint">None in the last 8 weeks.</td></tr></tbody>';
+  }
+
+  function renderBalance(B) {
+    const r = B.ratios;
+    $("#ratioRow").innerHTML = [
+      stat("Pull : push", r.pull_push == null ? "–" : fmt(r.pull_push, 2), "", "back+biceps vs chest+shoulders+triceps · aim ≥1.0",
+        r.pull_push == null ? "" : pill(r.pull_push >= 0.9 ? "good" : "warning", r.pull_push >= 0.9 ? "balanced" : "push-heavy")),
+      stat("Hamstrings : quads", r.ham_quad == null ? "–" : fmt(r.ham_quad, 2), "", "aim ≥0.6 (knee health, running)",
+        r.ham_quad == null ? "" : pill(r.ham_quad >= 0.6 ? "good" : "warning", r.ham_quad >= 0.6 ? "balanced" : "quad-heavy")),
+      stat("Lower : upper", r.lower_upper == null ? "–" : fmt(r.lower_upper, 2), "", "sets ratio · runners often go lower on legs, that's fine"),
+    ].join("");
+    const m = Object.entries(B.weekly_sets || {}).sort((a, b) => b[1] - a[1]);
+    const band = { id: "band", beforeDatasetsDraw(c) {
+      const { ctx, chartArea: a, scales: { x } } = c; const x1 = x.getPixelForValue(B.band[0]), x2 = x.getPixelForValue(Math.min(B.band[1], x.max));
+      ctx.save(); ctx.fillStyle = css("--good"); ctx.globalAlpha = 0.1; ctx.fillRect(x1, a.top, x2 - x1, a.bottom - a.top); ctx.restore(); } };
+    const o = base(); o.indexAxis = "y"; o.scales.y.grid = { display: false }; o.scales.x.suggestedMax = 22; o.scales.y.ticks = { autoSkip: false };
+    o.plugins.tooltip.callbacks = { label: (c) => `${fmt(c.raw, 1)} sets / week` };
+    chart("setsMuscleChart", { type: "bar", data: { labels: m.map(([k]) => (BodyMap.LABELS[k] || k)), datasets: [
+      { label: "Sets / week", data: m.map(([, v]) => v), backgroundColor: css("--gym"), borderRadius: 3, maxBarThickness: 16 }] }, options: o, plugins: [band] });
+    const lvl = { progressing: "good", holding: "info", stalled: "warning", regressing: "critical" };
+    $("#liftTable").innerHTML = B.lifts.length ? `<thead><tr><th>Exercise</th><th class="num">e1RM now</th><th class="num">Best</th><th class="num">Trend / month</th><th>Status</th></tr></thead><tbody>${
+      B.lifts.map((l) => `<tr><td>${esc(l.exercise)}</td><td class="num">${fmt(l.last, 1)}</td><td class="num" title="${esc(l.best_date)}">${fmt(l.best, 1)}</td>
+        <td class="num">${l.trend_pct_month == null ? "–" : (l.trend_pct_month > 0 ? "+" : "") + fmt(l.trend_pct_month, 1) + "%"}</td>
+        <td>${pill(lvl[l.status], l.status + (l.status === "stalled" || l.status === "regressing" ? ` ${Math.round(l.weeks_since_best)} wks` : ""))}</td></tr>`).join("")}</tbody>`
+      : '<tbody><tr><td class="hint">Needs 3+ sessions of a weighted exercise in 8 weeks.</td></tr></tbody>';
+  }
+
+  function renderFuel(F) {
+    if (!F) {
+      $("#fuelStats").innerHTML = '<div class="empty">Upload a MacroFactor export (Nutrition card) to compare fuelling on training and rest days.</div>';
+      $("#fuelTable").innerHTML = ""; return;
+    }
+    const stats = [
+      stat("Logged days", `${F.logged_days}/${F.of_days}`, "", "days with nutrition logged",
+        pill(F.logged_days >= F.of_days - 3 ? "good" : "warning", F.logged_days >= F.of_days - 3 ? "consistent" : "gaps")),
+    ];
+    if (F.cal_hit != null) stats.push(stat("Calorie target hit", pct(F.cal_hit), "", "days within ±10% of target", pill(F.cal_hit >= 0.7 ? "good" : "warning", F.cal_hit >= 0.7 ? "on track" : "inconsistent")));
+    if (F.protein_hit != null) stats.push(stat("Protein target hit", pct(F.protein_hit), "", "days at 95%+ of target", pill(F.protein_hit >= 0.7 ? "good" : "warning", F.protein_hit >= 0.7 ? "on track" : "often short")));
+    if (F.predicted_kg_week != null) stats.push(stat("Intake vs expenditure", (F.balance_kcal > 0 ? "+" : "") + fmt(F.balance_kcal), "kcal/day",
+      `predicts ${(F.predicted_kg_week > 0 ? "+" : "") + fmt(F.predicted_kg_week, 2)} kg/wk · trend ${F.actual_kg_week == null ? "–" : (F.actual_kg_week > 0 ? "+" : "") + fmt(F.actual_kg_week, 2)} kg/wk`));
+    $("#fuelStats").innerHTML = stats.join("");
+    const G = F.groups;
+    const cols = Object.keys(G).filter((k) => G[k].n);
+    $("#fuelTable").innerHTML = `<thead><tr><th>Average per day</th>${cols.map((k) => `<th class="num">${esc(k)} <span class="hint">(${G[k].n})</span></th>`).join("")}</tr></thead><tbody>${
+      [["calories", "Calories", "kcal"], ["protein", "Protein", "g"], ["carbs", "Carbs", "g"], ["fat", "Fat", "g"]].map(([k, l, u]) =>
+        `<tr><td>${l}</td>${cols.map((c) => `<td class="num">${G[c][k] == null ? "–" : fmt(G[c][k]) + " " + u}</td>`).join("")}</tr>`).join("")}</tbody>`;
   }
 
   // ---------- controls ----------

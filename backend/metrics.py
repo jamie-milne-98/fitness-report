@@ -7,7 +7,7 @@ import statistics
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
-from . import db
+from . import analysis, db
 
 # Hevy muscle groups -> body-map region ids (identical names where possible)
 HEVY_TO_REGION = {
@@ -69,6 +69,7 @@ def build(days: int = 180) -> dict:
         nutrition = {r["date"]: dict(r) for r in c.execute("SELECT * FROM nutrition WHERE date >= ?", (w_iso,))}
         weight = {r["date"]: dict(r) for r in c.execute("SELECT * FROM weight WHERE date >= ?", (w_iso,))}
         steps = {r["date"]: r["steps"] for r in c.execute("SELECT * FROM steps WHERE date >= ?", (w_iso,))}
+        food = [dict(r) for r in c.execute("SELECT * FROM food_entries WHERE date >= ? ORDER BY date, minute", (w_iso,))]
         soreness = [dict(r) for r in c.execute(
             "SELECT * FROM soreness WHERE date >= ? ORDER BY date DESC, id DESC", ((end - timedelta(days=90)).isoformat(),))]
         goals = db.kv_get(c, "macrofactor.goals") or {}  # fallback weekday targets (demo data)
@@ -222,6 +223,12 @@ def build(days: int = 180) -> dict:
 
     readiness = _readiness(daily, soreness, end)
     insights = _insights(daily, weekly_list, muscle_window(7), soreness, end, run_km_7)
+    deep = analysis.analyse({"acts": acts, "workouts": workouts, "max_hr": max_hr, "health": health, "food": food,
+                             "end": end, "daily_all": daily, "muscle_by_day": muscle_by_day, "lift_hist": lift_hist,
+                             "ex_count": ex_count, "day": day})
+    insights += deep.pop("insights")
+    rank = {"critical": 0, "warning": 1, "info": 2, "good": 3}
+    insights.sort(key=lambda i: rank.get(i["level"], 9))  # stable: keeps rule order within a level
     if mf_import and not demo:
         age = (datetime.now() - datetime.fromisoformat(mf_import["at"])).days
         if age >= 8:
@@ -239,7 +246,7 @@ def build(days: int = 180) -> dict:
         "muscle_sets_7d": muscle_window(7), "muscle_sets_28d": muscle_window(28),
         "muscle_by_day": muscle_recent, "run_km_by_day": run_recent, "run_regions": RUN_REGIONS,
         "run_km_7d": round(run_km_7, 1),
-        "soreness": soreness, "readiness": readiness, "insights": insights,
+        "soreness": soreness, "readiness": readiness, "insights": insights, "analysis": deep,
     }
 
 
@@ -320,10 +327,6 @@ def _insights(daily, weekly, muscle_7d, soreness, end, run_km_7):
         if n >= 3:
             out.append({"level": "critical", "title": f"Recurring {r.replace('_', ' ')} pain",
                         "detail": f"Logged {n} times in 30 days. A recurring pattern is worth getting assessed."})
-    low = [m for m in MAJOR_GROUPS if muscle_7d.get(m, 0) < 4]
-    if muscle_7d and low:
-        out.append({"level": "info", "title": "Lightly trained this week",
-                    "detail": ", ".join(m.replace("_", " ") for m in low) + " had fewer than 4 sets in the last 7 days."})
     hrv = [d["hrv"] for d in daily[-31:] if d.get("hrv")]
     if len(hrv) > 10 and all(v < statistics.mean(hrv[:-3]) - statistics.pstdev(hrv[:-3]) for v in hrv[-3:]):
         out.append({"level": "warning", "title": "HRV suppressed 3 days running",
