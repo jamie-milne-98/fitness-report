@@ -13,6 +13,8 @@
 
 > **Golden rule:** passwords and keys only ever go into the two **Secrets** screens described below (GitHub → Settings → Secrets, and Cloudflare). Never paste them into a file in the repository, an issue, or a commit.
 
+> **No `.env` file is needed for this guide.** `.env.example` is only a blank template for people running the app on their own computer. Don't fill it in, and don't copy it to `.env.dev` or similar. Everything for the website goes into GitHub Secrets.
+
 ---
 
 ## Before you start: have these ready

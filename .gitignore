@@ -1,4 +1,6 @@
-.env
+# every env file (.env, .env.dev, .env.local, ...) except the blank template
+.env*
+!.env.example
 data/
 report.html
 __pycache__/
