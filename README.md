@@ -1,4 +1,6 @@
-# Training Report
+# Training Report · Odyssey
+
+**Odyssey** is the dashboard's look: a futuristic, starfield-themed **life RPG** on top of the training report. You earn XP for runs, gym sessions, hitting protein, staying under your calories and revising for certifications; you level up, keep a streak, work through a main quest line and unlock hidden achievements. See [Life RPG](#life-rpg).
 
 A self-hosted dashboard that pulls your **COROS**, **Strava**, **Hevy** and **MacroFactor** data into one SQLite file (APIs where available, MacroFactor's own export file otherwise) and shows gym, running, recovery and nutrition together. It also has a clickable body map for logging soreness and pain.
 
@@ -59,6 +61,36 @@ Open http://localhost:8000. The first run loads **demo data** so you can explore
 
 Everything computed rather than measured is labelled in the page footer.
 
+## Life RPG
+
+The game model (levels and titles, an XP ledger, weekly missions with a bonus chest, a chapter-by-chapter main quest line, streaks and hidden achievements) is ported from [gamify](https://github.com/defmylife/gamify) by defmylife (MIT licence). gamify awards XP for Claude Code sessions; here XP comes from your own data, and nothing needs Claude Code to run.
+
+**Pages:** Command Deck (level, XP, streak, daily directives, weekly missions, main quests, mission log, achievements, next reward) · Training · Recovery (readiness, body map) · Nutrition · Certifications · Rewards (wish list).
+
+| Earns XP | How much |
+|---|---|
+| Run | 10 + 2 per km (max 60 a day) |
+| Gym session | 25 each (max 2 a day) |
+| Other training, 20+ min | 10 |
+| 10,000+ steps | 10 |
+| Food logged · protein target hit · under calorie target (with 60%+ of it logged) · both targets | 5 · 20 · 20 · +10 |
+| Weekly missions: run 20 km · 3 gym sessions · protein on 5 days · under calories on 5 days · a rest day | 100 · 75 · 75 · 75 · 25, plus 150 for all five |
+| Revision for a certification | 1 per minute, up to 240 a day |
+| Certification passed | 1,000 |
+| Main quests and achievements | 50–1,000 each |
+
+**Levels are exponential:** up to level 15 each level needs 20% more XP than the one before; after that the growth slows to 2% a level so the top levels stay reachable. Level 2 = 500 XP, level 5 ≈ 2,700, level 10 ≈ 10,400, level 15 ≈ 29,600, level 20 ≈ 58,000, level 30 ≈ 124,000, level 50 ≈ 302,000, level 100 ≈ 1.2 million (roughly 30 years at 40,000 XP a year). The more the app tracks, the more XP there is to earn, so the curve keeps levels meaningful. The streak counts days you trained, hit a food target or revised.
+
+**Rewards (wish list):** add things you want to buy on the Rewards page. Every 5th level is a reward milestone with a price band; your earliest-added wish takes the first free milestone whose band covers its price, one item per milestone. Only items you added ever appear. Levels ending in 0 take bigger treats than the 5s around them, and 10, 25, 50 and 100 are landmark levels with the biggest. Default bands (editable on the page):
+
+| Level | 5 | 10 ★ | 15 | 20 | 25 ★ | 30 | 35 | 40 | 45 | 50 ★ | … | 100 ★ |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| £ | 0–15 | 30–50 | 10–20 | 40–60 | 75–100 | 50–75 | 20–30 | 60–90 | 25–40 | 150–250 | … | 300–500 |
+
+When you reach a milestone the Command Deck shows the reward; mark it bought once you've treated yourself.
+
+**How it's stored:** `backend/rpg.py` turns synced data into a daily and weekly XP ledger at every build and keeps it (SQLite locally, Cloudflare KV `rpg_ledger` when hosted), so XP isn't lost when old data leaves the 1-year window. The last 21 days are recalculated each build, so a late MacroFactor upload backdates XP. Certifications, revision, the wish list and price bands are saved through `/api/rpg` (KV `rpg_player`) and count straight away. Targets are adjustable with the `RPG_*` variables in [DEPLOY.md](DEPLOY.md) Step 10.
+
 ## Commands
 
 ```bash
@@ -68,7 +100,7 @@ python -m backend.export out.html # single-file offline snapshot (open it anywhe
 curl -X POST "localhost:8000/api/sync?source=hevy"   # sync one source
 ```
 
-API: `GET /api/report?days=365`, `GET/POST /api/soreness`, `DELETE /api/soreness/{id}`, `POST /api/sync`, `GET /api/status`.
+API: `GET /api/report?days=365`, `GET/PUT /api/rpg`, `GET/POST /api/soreness`, `DELETE /api/soreness/{id}`, `POST /api/sync`, `GET /api/status`.
 
 ## Layout
 
@@ -77,13 +109,15 @@ backend/
   app.py            FastAPI app, sync orchestration, soreness API
   db.py             SQLite schema (data/fitness.db)
   metrics.py        load, fitness/fatigue, e1RM, muscle volume, readiness, insights
+  rpg.py            Life RPG: XP ledger, weekly missions, milestones
   sources/          coros.py · strava.py · hevy.py · hevy_strava.py · macrofactor_export.py
   demo.py           synthetic data
   export.py         static HTML snapshot
   cloud.py          GitHub Actions build for the hosted version
-functions/          Cloudflare Pages functions: login check, soreness API, sync button
+functions/          Cloudflare Pages functions: login check, soreness API, RPG player API, sync button
 .github/workflows/  scheduled sync + deploy
-frontend/           index.html · app.js · bodymap.js · styles.css · vendor/chart.js (bundled, works offline)
+frontend/           index.html · app.js · rpg.js (Command Deck + Certifications) · space.js (starfield)
+                    · bodymap.js · styles.css · vendor/chart.js (bundled, works offline)
 ```
 
 ## Ideas and next steps

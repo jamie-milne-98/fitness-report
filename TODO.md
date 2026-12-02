@@ -63,12 +63,35 @@ Ideas for the Training Report, roughly in priority order. Tick items off as they
 - [ ] **HRV-guided suggestion:** a daily "go hard / keep easy / rest" based on HRV vs baseline, form and soreness
 - [ ] **Injury and soreness trends:** which regions keep coming back, and what training preceded them
 - [ ] **Weekly summary** pushed to my phone or email (Sunday evening)
+- [ ] **Food assessment and calorie reduction:**
+  - [ ] Flag foods that are bad for me (high fat, e.g. a high share of calories from fat), with how often I eat them and how many calories they add
+  - [ ] Suggest ways to cut calories: lower-fat swaps, smaller portions of the worst offenders, and the days or meals where I tend to overeat
+  - [ ] Note: the MacroFactor export only has daily totals, so per-food flags need my own food logging (section 1); until then, work from daily fat and calorie totals
 - [ ] Hevy RPE and real warm-up flags (needs Hevy Pro; the code switches over automatically when a key is added)
 - [ ] Changes from my review of dashboard v2 (to add tomorrow)
 
 ---
 
-## 4. Maintenance and tech debt
+## 4. Life RPG and certifications
+
+The Command Deck and Certifications pages are live (see README, *Life RPG*). Ideas from here:
+
+- [ ] **Certifications list:** replace the three example quests (AWS Cloud Practitioner, AZ-900, Security+) with the ones I actually want
+- [ ] **Learning games, one per certification** (the "Training simulation" slot on each certification card):
+  - [ ] Flashcard "asteroid" game: answer before the rock hits, spaced repetition decides which cards return
+  - [ ] Scenario missions: a short story per exam domain (e.g. "the ship's network is down") with multiple-choice decisions
+  - [ ] Timed mock-exam "boss fight" that unlocks when revision hours reach the study goal; score feeds an exam-readiness gauge
+  - [ ] XP for games (capped, like revision) and a per-domain mastery map
+- [ ] **Revision timer:** start/stop on the phone instead of typing minutes
+- [x] **Level-up rewards:** wish list on the Rewards page, matched to milestone levels by price
+- [ ] **Wish list:** add the things I actually want (the reward track only ever shows my own items)
+- [ ] **Seasonal campaigns:** a 6–8 week arc tied to a race or exam date, with its own quests
+- [ ] **Food XP from the food assessment (section 3):** bonus XP for swapping a flagged high-fat food
+- [ ] **Two-way sync with the gamify Claude Code plugin** (`~/.gamify/`), so coding sessions earn XP on the same board
+
+---
+
+## 5. Maintenance and tech debt
 
 - [ ] **Branch previews:** let a branch deploy to a preview address (with the preview environment's settings) instead of replacing the live site, so changes can be tried safely
 - [ ] **Run the tests in GitHub Actions** on every push (`tests/`)

@@ -2,169 +2,221 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Training Report</title>
-<meta name="theme-color" content="#191919">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Odyssey</title>
+<meta name="theme-color" content="#050913">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Training">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Odyssey">
 <meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="/static/pwa/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="apple-touch-icon" href="/static/pwa/icon-180.png">
 <link rel="icon" href="/static/pwa/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/styles.css">
 <script src="/static/vendor/chart.umd.min.js"></script>
 </head>
 <body>
+<canvas id="space" aria-hidden="true"></canvas>
+<div class="planets" aria-hidden="true"><i class="planet p1"></i><i class="planet p2"></i><i class="planet p3"></i></div>
+
 <header class="top">
-  <div>
-    <h1>Training Report</h1>
-    <p class="sub" id="subtitle">Loading…</p>
-  </div>
+  <a class="brand" href="#deck" aria-label="Odyssey, Command Deck">
+    <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><defs><radialGradient id="lg" cx="35%" cy="30%"><stop offset="0" stop-color="#9ff3ff"/><stop offset="1" stop-color="#2a5cff"/></radialGradient></defs>
+      <circle cx="20" cy="20" r="10" fill="url(#lg)"/><ellipse cx="20" cy="20" rx="18" ry="6" fill="none" stroke="#a98bff" stroke-width="1.6" transform="rotate(-20 20 20)"/></svg>
+    <span><b>ODYSSEY</b><small id="subtitle">Loading…</small></span>
+  </a>
+  <nav class="tabs" id="nav" aria-label="Pages">
+    <a href="#deck" data-page="deck"><span class="ico">◎</span><span class="lg">Command Deck</span><span class="sm">Deck</span></a>
+    <a href="#training" data-page="training"><span class="ico">⟁</span>Training</a>
+    <a href="#recovery" data-page="recovery"><span class="ico">✚</span>Recovery</a>
+    <a href="#nutrition" data-page="nutrition"><span class="ico">◍</span><span class="lg">Nutrition</span><span class="sm">Food</span></a>
+    <a href="#certs" data-page="certs"><span class="ico">✦</span><span class="lg">Certifications</span><span class="sm">Certs</span></a>
+    <a href="#rewards" data-page="rewards"><span class="ico">⬡</span>Rewards</a>
+  </nav>
   <div class="controls">
     <div class="seg" id="range" role="group" aria-label="Date range">
       <button data-days="30">30d</button><button data-days="90" class="on">90d</button><button data-days="180">6m</button><button data-days="365">1y</button>
     </div>
     <button class="btn" id="syncBtn" title="Pull new data from COROS, Strava, Hevy and MacroFactor">Sync</button>
-    <button class="btn ghost" id="themeBtn">Dark mode</button>
   </div>
 </header>
 <div id="banner" class="banner" hidden></div>
 
 <main>
-  <section class="tiles" id="tiles"></section>
-
-  <section class="card">
-    <div class="card-h"><h2>This week</h2><span class="hint" id="weekHint"></span></div>
-    <div class="table-wrap"><table id="weekTable" class="scorecard"></table></div>
-  </section>
-
-  <section class="grid two">
-    <div class="card">
-      <div class="card-h"><h2>Readiness</h2><span class="hint">estimate · mean of components</span></div>
-      <div id="readiness"></div>
-    </div>
-    <div class="card">
-      <div class="card-h"><h2>Insights</h2><span class="hint">rules applied to your data</span></div>
-      <ul id="insights" class="insights"></ul>
-    </div>
-  </section>
-
-  <section class="card body-card">
-    <div class="card-h">
-      <h2>Body map</h2>
-      <div class="seg small" id="bodyMode" role="group" aria-label="Body map layer">
-        <button data-mode="soreness" class="on">Soreness</button><button data-mode="volume">Sets · 7 days</button><button data-mode="volume28">Sets · 28 days</button>
+  <!-- ===================== COMMAND DECK ===================== -->
+  <section class="page" data-page="deck">
+    <div class="card hero" id="hero"></div>
+    <section class="grid two">
+      <div class="card"><div class="card-h"><h2>Daily directives</h2><span class="hint" id="dirHint"></span></div><ul id="directives" class="quests"></ul></div>
+      <div class="card"><div class="card-h"><h2>Weekly missions</h2><span class="hint" id="weekMissionHint"></span></div><ul id="missions" class="quests"></ul></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Main quest line</h2><span class="hint">chapters unlock in order</span></div>
+      <ol id="mainQuests" class="chapters"></ol>
+    </section>
+    <section class="grid two">
+      <div class="card">
+        <div class="card-h"><h2>Ship status</h2><a class="hint link" href="#recovery">Recovery →</a></div>
+        <div id="deckReadiness"></div>
+        <ul id="deckInsights" class="insights"></ul>
       </div>
-    </div>
-    <div class="body-layout">
-      <div>
-        <div id="bodymap" class="bodymap"></div>
-        <div id="bodyLegend" class="legend-ramp"></div>
-        <p class="hint center">Tap a muscle or joint to log how it feels. Front view shows your right side on the left.</p>
+      <div class="card"><div class="card-h"><h2>Mission log</h2><span class="hint">latest XP</span></div><ul id="xpLog" class="log"></ul></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Achievements</h2><span class="hint" id="achHint"></span></div>
+      <div id="achievements" class="badges"></div>
+    </section>
+    <details class="card rules"><summary><h2>How XP works</h2></summary><div id="xpRules"></div></details>
+  </section>
+
+  <!-- ===================== TRAINING ===================== -->
+  <section class="page" data-page="training" hidden>
+    <section class="tiles" id="tilesTraining"></section>
+    <section class="card">
+      <div class="card-h"><h2>This week</h2><span class="hint" id="weekHint"></span></div>
+      <div class="table-wrap"><table id="weekTable" class="scorecard"></table></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Training load</h2><span class="hint">daily load stacked by type · fitness = 42-day average, fatigue = 7-day</span></div>
+      <div class="chart tall"><canvas id="loadChart"></canvas></div>
+      <div class="card-h sub-h"><h3>Form (fitness − fatigue)</h3><span class="hint">below −30 overreaching · −30 to −10 productive · above +5 fresh</span></div>
+      <div class="chart short"><canvas id="formChart"></canvas></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Consistency</h2><span class="hint">daily training load, last 26 weeks</span></div>
+      <div id="calendar" class="calendar"></div>
+    </section>
+    <section class="grid two">
+      <div class="card"><div class="card-h"><h2>Running km per week</h2></div><div class="chart"><canvas id="runWeekChart"></canvas></div></div>
+      <div class="card"><div class="card-h"><h2>Working sets per week</h2></div><div class="chart"><canvas id="setsWeekChart"></canvas></div></div>
+    </section>
+    <section class="grid two">
+      <div class="card"><div class="card-h"><h2>Run intensity</h2><span class="hint">minutes by session average HR · % of max HR</span></div><div class="chart"><canvas id="intensityChart"></canvas></div></div>
+      <div class="card"><div class="card-h"><h2>Aerobic efficiency</h2><span class="hint">metres per minute per heartbeat · higher = fitter</span></div><div class="chart"><canvas id="efChart"></canvas></div></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Running quality</h2><span class="hint">last 4 weeks</span></div>
+      <div id="runQuality" class="stat-row"></div>
+      <div class="grid two inner">
+        <div><h3>Longest run as a share of the week</h3><div class="chart short"><canvas id="longShareChart"></canvas></div></div>
+        <div><h3>Quality runs straight after leg days</h3><div class="table-wrap short-table"><table id="clashTable"></table></div></div>
       </div>
-      <aside id="musclePanel" class="panel"></aside>
-    </div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Strength</h2><span class="hint">estimated 1-rep max (Epley) from your best working set each session</span></div>
+      <div id="lifts" class="lifts"></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Training balance</h2><span class="hint">average weekly working sets per muscle, last 4 weeks · shaded = 10–20 set guideline</span></div>
+      <div id="ratioRow" class="stat-row"></div>
+      <div class="grid two inner">
+        <div class="chart tall"><canvas id="setsMuscleChart"></canvas></div>
+        <div><h3>Lift progress</h3><div class="table-wrap"><table id="liftTable"></table></div></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Training rhythm</h2><span class="hint">when you start sessions · last 12 weeks</span></div>
+      <div id="rhythmStats" class="stat-row"></div>
+      <div class="grid two inner">
+        <div><h3>Running start times</h3><div id="heatRun" class="heat"></div></div>
+        <div><h3>Gym start times</h3><div id="heatGym" class="heat"></div></div>
+      </div>
+    </section>
+    <section class="card"><div class="card-h"><h2>Recent runs</h2></div><div class="table-wrap"><table id="runsTable"></table></div></section>
   </section>
 
-  <section class="card">
-    <div class="card-h"><h2>Training load</h2><span class="hint">daily load stacked by type · fitness = 42-day average, fatigue = 7-day</span></div>
-    <div class="chart tall"><canvas id="loadChart"></canvas></div>
-    <div class="card-h sub-h"><h3>Form (fitness − fatigue)</h3><span class="hint">below −30 overreaching · −30 to −10 productive · above +5 fresh</span></div>
-    <div class="chart short"><canvas id="formChart"></canvas></div>
+  <!-- ===================== RECOVERY ===================== -->
+  <section class="page" data-page="recovery" hidden>
+    <section class="tiles" id="tilesRecovery"></section>
+    <section class="grid two">
+      <div class="card">
+        <div class="card-h"><h2>Readiness</h2><span class="hint">estimate · mean of components</span></div>
+        <div id="readiness"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Insights</h2><span class="hint">rules applied to your data</span></div>
+        <ul id="insights" class="insights"></ul>
+      </div>
+    </section>
+    <section class="card body-card">
+      <div class="card-h">
+        <h2>Body map</h2>
+        <div class="seg small" id="bodyMode" role="group" aria-label="Body map layer">
+          <button data-mode="soreness" class="on">Soreness</button><button data-mode="volume">Sets · 7 days</button><button data-mode="volume28">Sets · 28 days</button>
+        </div>
+      </div>
+      <div class="body-layout">
+        <div>
+          <div id="bodymap" class="bodymap"></div>
+          <div id="bodyLegend" class="legend-ramp"></div>
+          <p class="hint center">Tap a muscle or joint to log how it feels. Front view shows your right side on the left.</p>
+        </div>
+        <aside id="musclePanel" class="panel"></aside>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Recovery</h2><span class="hint">from COROS</span></div>
+      <div class="grid two inner">
+        <div><h3>HRV (ms)</h3><div class="chart"><canvas id="hrvChart"></canvas></div></div>
+        <div><h3>Resting HR (bpm)</h3><div class="chart"><canvas id="rhrChart"></canvas></div></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>What moves your recovery</h2><span class="hint">your own days compared · associations, not proof</span></div>
+      <div class="grid two inner">
+        <div class="chart tall"><canvas id="effectsChart"></canvas></div>
+        <ul id="effectsList" class="insights"></ul>
+      </div>
+    </section>
+    <section class="card"><div class="card-h"><h2>Soreness log</h2><span class="hint">last 90 days</span></div><div class="table-wrap"><table id="soreTable"></table></div></section>
   </section>
 
-  <section class="card">
-    <div class="card-h"><h2>Daily rhythm</h2><span class="hint">when you train and eat · last 12 weeks</span></div>
-    <div id="rhythmStats" class="stat-row"></div>
-    <div class="grid two inner">
-      <div><h3>Running start times</h3><div id="heatRun" class="heat"></div></div>
-      <div><h3>Gym start times</h3><div id="heatGym" class="heat"></div></div>
-    </div>
-    <div class="card-h sub-h"><h3>Eating window, last 30 days</h3><span class="hint">bars run from first to last logged food</span></div>
-    <div class="chart tall"><canvas id="timelineChart"></canvas></div>
-    <p class="hint" id="timelineNote"></p>
+  <!-- ===================== NUTRITION ===================== -->
+  <section class="page" data-page="nutrition" hidden>
+    <section class="tiles" id="tilesNutrition"></section>
+    <section class="card">
+      <div class="card-h"><h2>Nutrition &amp; body</h2>
+        <div class="mf-upload"><span class="hint" id="mfStatus"></span>
+          <label class="btn ghost small-btn" id="mfLabel">Upload MacroFactor export<input type="file" id="mfFile" accept=".xlsx,.csv,.zip" hidden></label></div>
+      </div>
+      <div class="grid three inner">
+        <div><h3>Calories vs target</h3><div class="chart"><canvas id="calChart"></canvas></div></div>
+        <div><h3>Protein (g) vs target</h3><div class="chart"><canvas id="protChart"></canvas></div></div>
+        <div><h3>Weight (kg) · scale and trend</h3><div class="chart"><canvas id="weightChart"></canvas></div></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Fuelling</h2><span class="hint">last 28 days · from MacroFactor</span></div>
+      <div id="fuelStats" class="stat-row"></div>
+      <div class="table-wrap"><table id="fuelTable"></table></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Eating window</h2><span class="hint">last 30 days · bars run from first to last logged food</span></div>
+      <div id="mealStats" class="stat-row"></div>
+      <div class="chart tall"><canvas id="timelineChart"></canvas></div>
+      <p class="hint" id="timelineNote"></p>
+    </section>
   </section>
 
-  <section class="card">
-    <div class="card-h"><h2>What moves your recovery</h2><span class="hint">your own days compared · associations, not proof</span></div>
-    <div class="grid two inner">
-      <div class="chart tall"><canvas id="effectsChart"></canvas></div>
-      <ul id="effectsList" class="insights"></ul>
-    </div>
+  <!-- ===================== REWARDS (wish list) ===================== -->
+  <section class="page" data-page="rewards" hidden>
+    <div id="rewardsPage"></div>
   </section>
 
-  <section class="card">
-    <div class="card-h"><h2>Consistency</h2><span class="hint">daily training load, last 26 weeks</span></div>
-    <div id="calendar" class="calendar"></div>
-  </section>
-
-  <section class="grid two">
-    <div class="card"><div class="card-h"><h2>Running km per week</h2></div><div class="chart"><canvas id="runWeekChart"></canvas></div></div>
-    <div class="card"><div class="card-h"><h2>Working sets per week</h2></div><div class="chart"><canvas id="setsWeekChart"></canvas></div></div>
-  </section>
-
-  <section class="grid two">
-    <div class="card"><div class="card-h"><h2>Run intensity</h2><span class="hint">minutes by session average HR · % of max HR</span></div><div class="chart"><canvas id="intensityChart"></canvas></div></div>
-    <div class="card"><div class="card-h"><h2>Aerobic efficiency</h2><span class="hint">metres per minute per heartbeat · higher = fitter</span></div><div class="chart"><canvas id="efChart"></canvas></div></div>
-  </section>
-
-  <section class="card">
-    <div class="card-h"><h2>Running quality</h2><span class="hint">last 4 weeks</span></div>
-    <div id="runQuality" class="stat-row"></div>
-    <div class="grid two inner">
-      <div><h3>Longest run as a share of the week</h3><div class="chart short"><canvas id="longShareChart"></canvas></div></div>
-      <div><h3>Quality runs straight after leg days</h3><div class="table-wrap short-table"><table id="clashTable"></table></div></div>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="card-h"><h2>Strength</h2><span class="hint">estimated 1-rep max (Epley) from your best working set each session</span></div>
-    <div id="lifts" class="lifts"></div>
-  </section>
-
-  <section class="card">
-    <div class="card-h"><h2>Training balance</h2><span class="hint">average weekly working sets per muscle, last 4 weeks · shaded = 10–20 set guideline</span></div>
-    <div id="ratioRow" class="stat-row"></div>
-    <div class="grid two inner">
-      <div class="chart tall"><canvas id="setsMuscleChart"></canvas></div>
-      <div><h3>Lift progress</h3><div class="table-wrap"><table id="liftTable"></table></div></div>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="card-h"><h2>Recovery</h2><span class="hint">from COROS</span></div>
-    <div class="grid two inner">
-      <div><h3>HRV (ms)</h3><div class="chart"><canvas id="hrvChart"></canvas></div></div>
-      <div><h3>Resting HR (bpm)</h3><div class="chart"><canvas id="rhrChart"></canvas></div></div>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="card-h"><h2>Nutrition &amp; body</h2>
-      <div class="mf-upload"><span class="hint" id="mfStatus"></span>
-        <label class="btn ghost small-btn" id="mfLabel">Upload MacroFactor export<input type="file" id="mfFile" accept=".xlsx,.csv,.zip" hidden></label></div>
-    </div>
-    <div class="grid three inner">
-      <div><h3>Calories vs target</h3><div class="chart"><canvas id="calChart"></canvas></div></div>
-      <div><h3>Protein (g) vs target</h3><div class="chart"><canvas id="protChart"></canvas></div></div>
-      <div><h3>Weight (kg) · scale and trend</h3><div class="chart"><canvas id="weightChart"></canvas></div></div>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="card-h"><h2>Fuelling</h2><span class="hint">last 28 days · from MacroFactor</span></div>
-    <div id="fuelStats" class="stat-row"></div>
-    <div class="table-wrap"><table id="fuelTable"></table></div>
-  </section>
-
-  <section class="grid two">
-    <div class="card"><div class="card-h"><h2>Recent runs</h2></div><div class="table-wrap"><table id="runsTable"></table></div></div>
-    <div class="card"><div class="card-h"><h2>Soreness log</h2><span class="hint">last 90 days</span></div><div class="table-wrap"><table id="soreTable"></table></div></div>
+  <!-- ===================== CERTIFICATIONS ===================== -->
+  <section class="page" data-page="certs" hidden>
+    <div id="certsPage"></div>
   </section>
 </main>
 <footer class="foot" id="foot"></footer>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="/static/space.js"></script>
 <script src="/static/bodymap.js"></script>
+<script src="/static/rpg.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

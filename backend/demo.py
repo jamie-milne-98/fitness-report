@@ -44,6 +44,7 @@ def seed(days: int = 240) -> None:
         for t in ("activities", "workouts", "workout_sets", "exercise_templates", "daily_health", "food_entries",
                   "nutrition", "weight", "steps", "soreness"):
             c.execute(f"DELETE FROM {t}")
+        db.kv_set(c, "rpg.state", None)
         for tid, title, prim, sec, *_ in TEMPLATES:
             db.upsert(c, "exercise_templates", {"id": tid, "title": title, "type": "weight_reps",
                                                 "primary_muscle": prim, "secondary_muscles": json.dumps(sec)})
@@ -159,6 +160,7 @@ if __name__ == "__main__":
         with db.session() as c:
             for t in ("activities", "workouts", "workout_sets", "daily_health", "nutrition", "weight", "steps", "soreness"):
                 c.execute(f"DELETE FROM {t}")
+            db.kv_set(c, "rpg.state", None)
             db.kv_set(c, "demo", False)
         print("cleared")
     else:
