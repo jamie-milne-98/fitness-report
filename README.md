@@ -79,7 +79,7 @@ The game model (levels and titles, an XP ledger, weekly missions with a bonus ch
 | Certification passed | 1,000 |
 | Main quests and achievements | 50–1,000 each |
 
-**Levels are exponential:** each level needs 20% more XP than the one before (level 2 = 500 XP, level 5 ≈ 2,700, level 10 ≈ 10,400, level 15 ≈ 29,600, level 20 ≈ 77,000, level 30 ≈ 490,000), up to level 100. The more the app tracks, the more XP there is to earn, so the curve keeps levels meaningful. The streak counts days you trained, hit a food target or revised.
+**Levels are exponential:** up to level 15 each level needs 20% more XP than the one before; after that the growth slows to 2% a level so the top levels stay reachable. Level 2 = 500 XP, level 5 ≈ 2,700, level 10 ≈ 10,400, level 15 ≈ 29,600, level 20 ≈ 58,000, level 30 ≈ 124,000, level 50 ≈ 302,000, level 100 ≈ 1.2 million (roughly 30 years at 40,000 XP a year). The more the app tracks, the more XP there is to earn, so the curve keeps levels meaningful. The streak counts days you trained, hit a food target or revised.
 
 **Rewards (wish list):** add things you want to buy on the Rewards page. Every 5th level is a reward milestone with a price band; your earliest-added wish takes the first free milestone whose band covers its price, one item per milestone. Only items you added ever appear. Levels ending in 0 take bigger treats than the 5s around them, and 10, 25, 50 and 100 are landmark levels with the biggest. Default bands (editable on the page):
 

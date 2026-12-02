@@ -80,9 +80,10 @@ def test_milestones_are_kept():
     assert s2["milestones"]["run_10k"] == end.isoformat()
 
 
-def test_levels_grow_exponentially():
-    lv = rpg.levels()
-    assert len(lv) == 100 and lv[0]["xp"] == 0 and lv[1]["xp"] == 500
-    steps = [b["xp"] - a["xp"] for a, b in zip(lv, lv[1:])]
-    assert all(abs(b / a - 1.2) < 0.01 for a, b in zip(steps[5:40], steps[6:41]))  # +20% per level
-    assert 9000 < lv[9]["xp"] < 11000 and 70000 < lv[19]["xp"] < 85000
+def test_levels_grow_exponentially_then_slow_after_15():
+    lv = [x["xp"] for x in rpg.levels()]
+    assert len(lv) == 100 and lv[0] == 0 and lv[1] == 500
+    step = lambda n: lv[n - 1] - lv[n - 2]  # noqa: E731  XP from level n-1 to level n (thresholds rounded to 50)
+    assert abs(step(15) / step(10) - 1.2 ** 5) < 0.05 * 1.2 ** 5   # +20% a level up to 15
+    assert abs(step(60) / step(20) - 1.02 ** 40) < 0.02 * 1.02 ** 40  # +2% a level after
+    assert 9000 < lv[9] < 11000 and 280_000 < lv[49] < 320_000 and 1_100_000 < lv[99] < 1_300_000

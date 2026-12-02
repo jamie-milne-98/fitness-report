@@ -297,7 +297,7 @@ window.RPG = (function () {
       <tr><td>Certification passed</td><td>${fmt(CERT_PASS_XP)} XP</td></tr>
       <tr><td>Main quests and achievements</td><td>Bonus XP shown on each</td></tr>
       </tbody></table></div>
-      <p class="hint">Levels are exponential: each one needs 20% more XP than the last (level 10 ≈ ${fmt(R.levels[9].xp)} XP, level 20 ≈ ${fmt(R.levels[19].xp)} XP). Every 5th level can unlock an item from your wish list. Fitness XP is worked out at each sync (every 3 hours) and kept permanently; the last ${21} days are recalculated so late food uploads still count. Revision XP shows straight away.</p>`;
+      <p class="hint">Levels are exponential: up to level 15 each needs 20% more XP than the last, then 2% more (level 10 ≈ ${fmt(R.levels[9].xp)} XP, level 20 ≈ ${fmt(R.levels[19].xp)}, level 50 ≈ ${fmt(R.levels[49].xp)}, level 100 ≈ ${fmt(R.levels[99].xp)}). Every 5th level can unlock an item from your wish list. Fitness XP is worked out at each sync (every 3 hours) and kept permanently; the last ${21} days are recalculated so late food uploads still count. Revision XP shows straight away.</p>`;
     ceremony(G);
   }
 

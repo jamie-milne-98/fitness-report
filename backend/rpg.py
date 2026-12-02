@@ -20,9 +20,10 @@ from . import db
 
 RECOMPUTE_DAYS = 21
 
-# Exponential levels: each level needs 20% more XP than the last (500 XP for level 2, 600 more for level 3, ...).
-# Doing more earns more XP, so the curve has to outrun it. Levels go to 100; the top ones are meant to be far off.
-FIRST_STEP, GROWTH, MAX_LEVEL = 500, 1.2, 100
+# Exponential levels: up to level 15 each level needs 20% more XP than the last (500 XP for level 2, 600 more for
+# level 3, ...); after that the growth slows to 2% a level, so levels 50 and 100 stay long-term but reachable
+# (about 300k and 1.2M XP). Doing more earns more XP, so the curve has to outrun it.
+FIRST_STEP, GROWTH, KNEE, LATE_GROWTH, MAX_LEVEL = 500, 1.2, 15, 1.02, 100
 TITLES = {1: "Cadet", 2: "Ensign", 3: "Pilot", 4: "Navigator", 5: "Lieutenant", 6: "Commander", 7: "Captain",
           8: "Star Captain", 9: "Commodore", 10: "Admiral", 11: "Fleet Admiral", 15: "Void Walker",
           20: "Star Forger", 25: "Nebula Warden", 30: "Galactic Sovereign", 40: "Celestial Architect",
@@ -31,8 +32,12 @@ TITLES = {1: "Cadet", 2: "Ensign", 3: "Pilot", 4: "Navigator", 5: "Lieutenant", 
 
 def level_xp(level: int) -> int:
     """Total XP needed to reach a level, rounded to the nearest 50."""
-    raw = FIRST_STEP * (GROWTH ** (level - 1) - 1) / (GROWTH - 1)
-    return int(round(raw / 50) * 50)
+    total, step = 0.0, FIRST_STEP
+    for n in range(2, level + 1):  # step = XP from level n-1 to level n
+        if n > 2:
+            step *= GROWTH if n <= KNEE else LATE_GROWTH
+        total += step
+    return int(round(total / 50) * 50)
 
 
 def levels() -> list[dict]:
