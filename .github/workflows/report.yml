@@ -45,6 +45,10 @@ jobs:
           TZ_NAME: ${{ vars.TZ_NAME || 'Europe/London' }}
           MAX_HR: ${{ vars.MAX_HR || '190' }}
           REST_HR: ${{ vars.REST_HR }}
+          RPG_WEEKLY_KM: ${{ vars.RPG_WEEKLY_KM }}     # Life RPG weekly run mission (default 20)
+          RPG_WEEKLY_GYM: ${{ vars.RPG_WEEKLY_GYM }}   # weekly gym-session mission (default 3)
+          RPG_STEPS: ${{ vars.RPG_STEPS }}             # daily steps directive (default 10000)
+          RPG_START: ${{ vars.RPG_START }}             # optional YYYY-MM-DD: no XP before this date
         run: python -m backend.cloud build
 
       - name: Configure Pages project

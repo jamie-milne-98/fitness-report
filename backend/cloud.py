@@ -90,6 +90,12 @@ def build() -> int:
     with db.session() as c:
         db.kv_set(c, "hevy_strava.cache", hevy_cache)
 
+    # Life RPG ledger: XP already earned is kept here, so it survives old data leaving the report window
+    rpg_state = _kv("GET", "rpg_ledger")
+    if rpg_state:
+        with db.session() as c:
+            db.kv_set(c, "rpg.state", rpg_state)
+
     print(f"macrofactor uploads found: {download_macrofactor_uploads()}")
     results = run_sync()
     for name, r in results.items():
@@ -117,6 +123,10 @@ def build() -> int:
     (site / "static").mkdir(parents=True)
     (site / "index.html").write_text(export.build_html(cloud=True))
     shutil.copytree(ROOT / "frontend" / "pwa", site / "static" / "pwa")
+    with db.session() as c:
+        new_rpg = db.kv_get(c, "rpg.state")
+    if new_rpg and new_rpg != rpg_state:
+        _kv("PUT", "rpg_ledger", new_rpg)
     (site / "robots.txt").write_text("User-agent: *\nDisallow: /\n")
     print("site built")
     return 0

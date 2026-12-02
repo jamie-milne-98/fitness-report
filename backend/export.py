@@ -1,6 +1,7 @@
 """Write a single self-contained HTML snapshot of the report (no server needed to view it).
 Run: python -m backend.export [out.html]"""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -18,11 +19,12 @@ def build_html(days: int = 365, cloud: bool = False) -> str:
     html = (fe / "index.html").read_text()
     data = json.dumps(metrics.build(days)).replace("</", "<\\/")
     html = html.replace('<link rel="stylesheet" href="/static/styles.css">', f"<style>\n{(fe / 'styles.css').read_text()}\n</style>")
-    html = html.replace('<script src="/static/bodymap.js"></script>',
-                        f"<script>window.__REPORT__ = {data};{' window.__CLOUD__ = true;' if cloud else ''}</script>\n<script>\n{(fe / 'bodymap.js').read_text()}\n</script>")
-    html = html.replace('<script src="/static/vendor/chart.umd.min.js"></script>',
-                        f"<script>\n{(fe / 'vendor' / 'chart.umd.min.js').read_text()}\n</script>")
-    html = html.replace('<script src="/static/app.js"></script>', f"<script>\n{(fe / 'app.js').read_text()}\n</script>")
+    # the report data goes in before the first app script; every /static/*.js script is inlined
+    html = html.replace('<script src="/static/space.js"></script>',
+                        f"<script>window.__REPORT__ = {data};{' window.__CLOUD__ = true;' if cloud else ''}</script>\n"
+                        '<script src="/static/space.js"></script>', 1)
+    html = re.sub(r'<script src="/static/([\w./-]+\.js)"></script>',
+                  lambda m: f"<script>\n{(fe / m.group(1)).read_text()}\n</script>", html)
     return html
 
 

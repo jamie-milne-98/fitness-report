@@ -54,6 +54,7 @@ def run_sync(names=None) -> dict:
                               "nutrition", "weight", "steps", "soreness"):
                         c.execute(f"DELETE FROM {t}")
                     db.kv_set(c, "macrofactor.goals", None)
+                    db.kv_set(c, "rpg.state", None)  # demo XP must not carry over
                     db.kv_set(c, "demo", False)
         for name in names or SOURCES:
             if not configured(name):
@@ -151,6 +152,28 @@ async def macrofactor_upload(request: Request):
         raise HTTPException(422, "No dated rows found. In MacroFactor use Data Export → Quick Export.")
     macrofactor_export.save_upload(name, data)
     return {"days": len(days), "first": min(days), "last": max(days), **run_sync(["macrofactor"])["macrofactor"]}
+
+
+@app.get("/api/rpg")
+def rpg_player():
+    """Life RPG player data (callsign, certifications, revision log). Same shape as functions/api/rpg.js."""
+    with db.session() as c:
+        return db.kv_get(c, "rpg.player")
+
+
+@app.put("/api/rpg")
+async def rpg_player_save(request: Request):
+    body = await request.json()
+    if not isinstance(body, dict) or not isinstance(body.get("certs"), list) or not isinstance(body.get("revision"), list):
+        raise HTTPException(422, "invalid player data")
+    ids = {c.get("id") for c in body["certs"] if isinstance(c, dict)}
+    for r in body["revision"]:
+        if not isinstance(r, dict) or r.get("cert_id") not in ids or not isinstance(r.get("minutes"), int) or not 1 <= r["minutes"] <= 720:
+            raise HTTPException(422, "invalid revision entry")
+    body["updated_at"] = datetime.now().isoformat(timespec="seconds")
+    with db.session() as c:
+        db.kv_set(c, "rpg.player", body)
+    return body
 
 
 @app.get("/api/soreness")

@@ -7,7 +7,7 @@ import statistics
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
-from . import analysis, db
+from . import analysis, db, rpg
 
 # Hevy muscle groups -> body-map region ids (identical names where possible)
 HEVY_TO_REGION = {
@@ -176,7 +176,8 @@ def build(days: int = 180) -> dict:
             "date": k,
             "run_load": round(x["run_load"]), "gym_load": round(x["gym_load"]), "other_load": round(x["other_load"]),
             "load": round(loads[i]), "ctl": ctl[i], "atl": atl[i], "tsb": round(ctl[i] - atl[i], 1),
-            "run_km": round(x["run_km"], 2), "gym_sets": int(x["gym_sets"]), "tonnage": round(x["tonnage"]),
+            "run_km": round(x["run_km"], 2), "gym_sets": int(x["gym_sets"]), "gym_sessions": int(x["gym_sessions"]),
+            "other_min": round(x["other_min"]), "tonnage": round(x["tonnage"]),
             "rhr": h.get("rhr"), "hrv": h.get("hrv"),
             "recovery": h.get("recovery_pct"), "vo2max": h.get("vo2max"),
             "calories": n.get("calories"), "protein": n.get("protein"), "carbs": n.get("carbs"), "fat": n.get("fat"),
@@ -236,7 +237,7 @@ def build(days: int = 180) -> dict:
                                 "detail": "Export from MacroFactor (More → Data Management → Data Export → Quick Export) "
                                           "and upload it on the Nutrition card."})
 
-    return {
+    out = {
         "generated": datetime.now().isoformat(timespec="minutes"), "demo": demo,
         "range": {"start": s_iso, "end": end.isoformat(), "days": days},
         "settings": {"max_hr": max_hr, "rest_hr": round(rest_hr)},
@@ -248,6 +249,8 @@ def build(days: int = 180) -> dict:
         "run_km_7d": round(run_km_7, 1),
         "soreness": soreness, "readiness": readiness, "insights": insights, "analysis": deep,
     }
+    out["rpg"] = rpg.build(out)
+    return out
 
 
 def _readiness(daily, soreness, end):

@@ -72,7 +72,25 @@ Ideas for the Training Report, roughly in priority order. Tick items off as they
 
 ---
 
-## 4. Maintenance and tech debt
+## 4. Life RPG and certifications
+
+The Command Deck and Certifications pages are live (see README, *Life RPG*). Ideas from here:
+
+- [ ] **Certifications list:** replace the three example quests (AWS Cloud Practitioner, AZ-900, Security+) with the ones I actually want
+- [ ] **Learning games, one per certification** (the "Training simulation" slot on each certification card):
+  - [ ] Flashcard "asteroid" game: answer before the rock hits, spaced repetition decides which cards return
+  - [ ] Scenario missions: a short story per exam domain (e.g. "the ship's network is down") with multiple-choice decisions
+  - [ ] Timed mock-exam "boss fight" that unlocks when revision hours reach the study goal; score feeds an exam-readiness gauge
+  - [ ] XP for games (capped, like revision) and a per-domain mastery map
+- [ ] **Revision timer:** start/stop on the phone instead of typing minutes
+- [ ] **Level-up rewards:** let myself define real-world rewards unlocked at certain levels
+- [ ] **Seasonal campaigns:** a 6–8 week arc tied to a race or exam date, with its own quests
+- [ ] **Food XP from the food assessment (section 3):** bonus XP for swapping a flagged high-fat food
+- [ ] **Two-way sync with the gamify Claude Code plugin** (`~/.gamify/`), so coding sessions earn XP on the same board
+
+---
+
+## 5. Maintenance and tech debt
 
 - [ ] **Branch previews:** let a branch deploy to a preview address (with the preview environment's settings) instead of replacing the live site, so changes can be tried safely
 - [ ] **Run the tests in GitHub Actions** on every push (`tests/`)

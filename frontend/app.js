@@ -1,9 +1,11 @@
-/* Training Report dashboard. Works against the local API, or as a static snapshot when
-   window.__REPORT__ is embedded (python -m backend.export). */
+/* Odyssey dashboard (Training Report + Life RPG). Works against the local API, or as a static snapshot when
+   window.__REPORT__ is embedded (python -m backend.export). Pages are hash routes (#deck, #training, #recovery,
+   #nutrition, #certs); only the visible page is drawn, because charts can't size themselves while hidden. */
 (function () {
   const STATIC = !!window.__REPORT__;
   const CLOUD = !!window.__CLOUD__; // hosted: snapshot data + live soreness API
-  const state = { data: null, days: 90, bodyMode: "soreness", selected: null, charts: [] };
+  const PAGES = ["deck", "training", "recovery", "nutrition", "certs"];
+  const state = { data: null, days: 90, bodyMode: "soreness", selected: null, charts: [], page: "deck" };
   const $ = (s) => document.querySelector(s);
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const fmt = (v, d = 0) => (v == null || isNaN(v) ? "–" : Number(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d }));
@@ -17,7 +19,7 @@
   const pace = (s) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "–");
   const rolling = (arr, n) => arr.map((_, i) => mean(arr.slice(Math.max(0, i - n + 1), i + 1)));
 
-  // ---------- storage (theme + static-mode soreness) ----------
+  // ---------- storage (settings + static-mode soreness) ----------
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -36,6 +38,7 @@
       const r = await fetch("/api/report?days=365");
       state.data = await r.json();
     }
+    await RPG.load({ mode: CLOUD ? "cloud" : STATIC ? "static" : "local", banner, esc, fmt, shortDate, todayISO, rerender: () => render() });
     render();
   }
 
@@ -80,7 +83,8 @@
     const weekly = D.weekly.filter((w) => w.week >= addDays(start, -6));
     const runs = D.runs.filter((r) => r.date >= start);
     state.charts.forEach((c) => c.destroy()); state.charts = [];
-    Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+    hideTip();
+    Chart.defaults.font.family = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
     Chart.defaults.font.size = 11;
     Chart.defaults.color = css("--ink-2");
     Chart.defaults.borderColor = css("--grid");
@@ -91,21 +95,48 @@
     else if (STATIC) banner(`<b>Snapshot</b> from ${esc(D.generated.replace("T", " "))}. Soreness you log here is saved in this browser only.`);
     else $("#banner").hidden = true;
 
-    renderTiles(D, daily);
-    renderReadiness(D.readiness);
-    renderInsights(D.insights);
-    renderBody();
-    renderLoad(daily);
-    renderCalendar(D.daily);
-    renderWeekly(weekly);
-    renderRunning(daily, runs);
-    renderLifts(D.lifts, start);
-    renderRecovery(daily);
-    renderNutrition(daily);
-    renderTables(runs);
+    const A = D.analysis;
+    if (state.page === "deck") {
+      RPG.renderDeck(D);
+      renderReadiness(D.readiness, $("#deckReadiness"));
+      const top = D.insights.filter((i) => i.level === "critical" || i.level === "warning").slice(0, 3);
+      $("#deckInsights").innerHTML = top.length ? top.map(insItem).join("") : '<li><span class="ic good">✓</span><div><b>All systems nominal</b><span>Nothing flagged in load, recovery or nutrition.</span></div></li>';
+    } else if (state.page === "training") {
+      renderTiles(D, daily, "tilesTraining", ["ctl", "tsb", "run7", "sets7", "vo2", "steps"]);
+      renderLoad(daily);
+      renderCalendar(D.daily);
+      renderWeekly(weekly);
+      renderRunning(daily, runs);
+      renderLifts(D.lifts, start);
+      renderRunsTable(runs);
+      if (A) { renderWeek(A.week); renderRhythm(A.rhythm); renderRunQuality(A.running); renderBalance(A.balance); }
+    } else if (state.page === "recovery") {
+      renderTiles(D, daily, "tilesRecovery", ["hrv", "rhr", "tsb", "ctl"]);
+      renderReadiness(D.readiness, $("#readiness"));
+      renderInsights(D.insights);
+      renderBody();
+      renderRecovery(daily);
+      renderSoreTable();
+      if (A) renderEffects(A.effects);
+    } else if (state.page === "nutrition") {
+      renderTiles(D, daily, "tilesNutrition", ["cal", "prot", "weight", "steps"]);
+      renderNutrition(daily);
+      if (A) { renderFuel(A.fuel); renderEating(A.rhythm); }
+    } else if (state.page === "certs") {
+      RPG.renderCerts(D);
+    }
     renderFooter(D);
-    if (D.analysis) renderAnalysis(D.analysis);
   }
+
+  // ---------- pages ----------
+  function setPage(p) {
+    state.page = PAGES.includes(p) ? p : "deck";
+    document.querySelectorAll(".page").forEach((el) => (el.hidden = el.dataset.page !== state.page));
+    document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.page === state.page));
+    document.body.className = "page-" + state.page;
+    if (state.data) render();
+  }
+  window.addEventListener("hashchange", () => { setPage(location.hash.slice(1)); window.scrollTo(0, 0); });
 
   // ---------- tiles ----------
   function spark(canvas, values, color) {
@@ -121,7 +152,7 @@
     g.stroke();
   }
 
-  function renderTiles(D, daily) {
+  function renderTiles(D, daily, elId, keys) {
     const all = D.daily;
     const last = (n, k) => all.slice(-n).map((d) => d[k]);
     const prev = (n, k) => all.slice(-2 * n, -n).map((d) => d[k]);
@@ -137,33 +168,35 @@
       const x = a - b; const cls = (x > 0) === goodUp && Math.abs(x) > 0 ? "up" : "";
       return `<span class="delta ${cls}">${x >= 0 ? "▲" : "▼"} ${fmt(Math.abs(x), d)}${unit}</span>`;
     };
-    const tiles = [
-      ["Fitness (42-day load)", fmt(now.ctl), "", delta(now.ctl, ago28.ctl, " vs 4 wks ago"), daily.map((d) => d.ctl)],
-      ["Form", (now.tsb > 0 ? "+" : "") + fmt(now.tsb), tsbZone(now.tsb), "", daily.map((d) => d.tsb)],
-      ["Running · 7 days", fmt(sum(last(7, "run_km")), 1), "km", delta(sum(last(7, "run_km")), sum(prev(7, "run_km")), " km vs prior 7", 1), daily.map((d) => d.run_km)],
-      ["Working sets · 7 days", fmt(sum(last(7, "gym_sets"))), "sets", delta(sum(last(7, "gym_sets")), sum(prev(7, "gym_sets")), " vs prior 7"), daily.map((d) => d.gym_sets)],
-      ["HRV · 7-day avg", fmt(mean(last(7, "hrv"))), "ms", delta(mean(last(7, "hrv")), mean(last(28, "hrv")), " vs 28-day"), rolling(daily.map((d) => d.hrv), 7)],
-      ["Resting HR · 7-day avg", fmt(mean(last(7, "rhr"))), "bpm", delta(mean(last(7, "rhr")), mean(last(28, "rhr")), " vs 28-day", 0, false), rolling(daily.map((d) => d.rhr), 7)],
-      ["Weight trend", fmt(wTrend, 1), "kg", delta(wTrend, wTrend28, " kg in 4 wks", 1, false), daily.map((d) => d.weight_trend)],
-      ["Calories · 7-day avg", fmt(mean(last(7, "calories"))), "kcal", mean(last(7, "cal_target")) ? `<span class="delta">target ${fmt(mean(last(7, "cal_target")))}</span>` : "", rolling(daily.map((d) => d.calories), 7)],
-      ["Protein · 7-day avg", fmt(prot7), "g", wTrend && prot7 ? `<span class="delta">${fmt(prot7 / wTrend, 1)} g/kg bodyweight</span>` : "", rolling(daily.map((d) => d.protein), 7)],
-      ["VO₂max (COROS)", fmt(vo2, 1), "", "", daily.map((d) => d.vo2max)],
-      ["Steps · 7-day avg", fmt(mean(last(7, "steps"))), "", "", rolling(daily.map((d) => d.steps), 7)],
-    ];
-    $("#tiles").innerHTML = tiles.map(([l, v, u, dl]) =>
+    const all_tiles = {
+      ctl: ["Fitness (42-day load)", fmt(now.ctl), "", delta(now.ctl, ago28.ctl, " vs 4 wks ago"), daily.map((d) => d.ctl)],
+      tsb: ["Form", (now.tsb > 0 ? "+" : "") + fmt(now.tsb), tsbZone(now.tsb), "", daily.map((d) => d.tsb)],
+      run7: ["Running · 7 days", fmt(sum(last(7, "run_km")), 1), "km", delta(sum(last(7, "run_km")), sum(prev(7, "run_km")), " km vs prior 7", 1), daily.map((d) => d.run_km)],
+      sets7: ["Working sets · 7 days", fmt(sum(last(7, "gym_sets"))), "sets", delta(sum(last(7, "gym_sets")), sum(prev(7, "gym_sets")), " vs prior 7"), daily.map((d) => d.gym_sets)],
+      hrv: ["HRV · 7-day avg", fmt(mean(last(7, "hrv"))), "ms", delta(mean(last(7, "hrv")), mean(last(28, "hrv")), " vs 28-day"), rolling(daily.map((d) => d.hrv), 7)],
+      rhr: ["Resting HR · 7-day avg", fmt(mean(last(7, "rhr"))), "bpm", delta(mean(last(7, "rhr")), mean(last(28, "rhr")), " vs 28-day", 0, false), rolling(daily.map((d) => d.rhr), 7)],
+      weight: ["Weight trend", fmt(wTrend, 1), "kg", delta(wTrend, wTrend28, " kg in 4 wks", 1, false), daily.map((d) => d.weight_trend)],
+      cal: ["Calories · 7-day avg", fmt(mean(last(7, "calories"))), "kcal", mean(last(7, "cal_target")) ? `<span class="delta">target ${fmt(mean(last(7, "cal_target")))}</span>` : "", rolling(daily.map((d) => d.calories), 7)],
+      prot: ["Protein · 7-day avg", fmt(prot7), "g", wTrend && prot7 ? `<span class="delta">${fmt(prot7 / wTrend, 1)} g/kg bodyweight</span>` : "", rolling(daily.map((d) => d.protein), 7)],
+      vo2: ["VO₂max (COROS)", fmt(vo2, 1), "", "", daily.map((d) => d.vo2max)],
+      steps: ["Steps · 7-day avg", fmt(mean(last(7, "steps"))), "", "", rolling(daily.map((d) => d.steps), 7)],
+    };
+    const tiles = keys.map((k) => all_tiles[k]);
+    const el = document.getElementById(elId);
+    el.innerHTML = tiles.map(([l, v, u, dl]) =>
       `<div class="tile"><div class="label">${l}</div><div class="value">${v}<small>${u}</small></div>${dl || '<span class="delta">&nbsp;</span>'}<canvas></canvas></div>`).join("");
-    [...document.querySelectorAll(".tile canvas")].forEach((c, i) => spark(c, tiles[i][4], css("--ink-2")));
+    [...el.querySelectorAll(".tile canvas")].forEach((c, i) => spark(c, tiles[i][4], css("--cyan")));
   }
 
   // ---------- readiness + insights ----------
-  function renderReadiness(R) {
-    if (!R || R.score == null) { $("#readiness").innerHTML = '<p class="hint">Needs a few days of COROS data.</p>'; return; }
+  function renderReadiness(R, el) {
+    if (!R || R.score == null) { el.innerHTML = '<p class="hint">Needs a few days of COROS data.</p>'; return; }
     const r = 52, c = 2 * Math.PI * r, frac = R.score / 100;
     const label = R.score >= 70 ? "Ready to train hard" : R.score >= 50 ? "Train as planned, watch intensity" : "Prioritise recovery";
-    $("#readiness").innerHTML = `<div class="readiness">
+    el.innerHTML = `<div class="readiness">
       <svg class="ring" viewBox="0 0 120 120" role="img" aria-label="Readiness ${R.score} of 100">
-        <circle cx="60" cy="60" r="${r}" fill="none" stroke="${css("--surface-2")}" stroke-width="10"/>
-        <circle cx="60" cy="60" r="${r}" fill="none" stroke="${css("--ink")}" stroke-width="10" stroke-linecap="round"
+        <circle cx="60" cy="60" r="${r}" fill="none" stroke="rgba(0,0,0,.4)" stroke-width="10"/>
+        <circle cx="60" cy="60" r="${r}" fill="none" stroke="${css("--cyan")}" stroke-width="10" stroke-linecap="round" style="filter:drop-shadow(0 0 5px ${css("--cyan")})"
           stroke-dasharray="${c * frac} ${c}" transform="rotate(-90 60 60)"/>
         <text x="60" y="62" text-anchor="middle" font-size="30" font-weight="650" fill="${css("--ink")}">${R.score}</text>
         <text x="60" y="80" text-anchor="middle" font-size="10" fill="${css("--ink-2")}">of 100</text>
@@ -296,7 +329,7 @@
       interaction: { mode: "index", intersect: false },
       plugins: {
         legend: { display: false, position: "top", align: "end", labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: "rectRounded" } },
-        tooltip: { backgroundColor: css("--surface"), titleColor: css("--ink"), bodyColor: css("--ink"), borderColor: css("--border"), borderWidth: 1, padding: 8, boxPadding: 4 },
+        tooltip: { backgroundColor: css("--surface-solid"), titleColor: css("--ink"), bodyColor: css("--ink"), borderColor: css("--border"), borderWidth: 1, padding: 8, boxPadding: 4 },
       },
       scales: {
         x: { grid: { display: false }, border: { color: css("--axis") }, ticks: { maxTicksLimit: 7, maxRotation: 0, autoSkip: true } },
@@ -338,9 +371,9 @@
     chart("setsWeekChart", { data: { labels: L, datasets: [bar("Working sets", weekly.map((w) => w.gym_sets), css("--gym"))] }, options: base() });
     const o = base(); o.scales.x.stacked = o.scales.y.stacked = true; o.plugins.legend.display = true;
     chart("intensityChart", { data: { labels: L, datasets: [
-      bar("Easy <80%", weekly.map((w) => Math.round(w.easy_min)), css("--seq-2"), { borderColor: css("--surface"), borderWidth: { top: 2 } }),
-      bar("Moderate 80–88%", weekly.map((w) => Math.round(w.moderate_min)), css("--seq-4"), { borderColor: css("--surface"), borderWidth: { top: 2 } }),
-      bar("Hard >88%", weekly.map((w) => Math.round(w.hard_min)), css("--seq-6"), { borderColor: css("--surface"), borderWidth: { top: 2 } }),
+      bar("Easy <80%", weekly.map((w) => Math.round(w.easy_min)), css("--seq-2"), { borderColor: css("--surface-solid"), borderWidth: { top: 2 } }),
+      bar("Moderate 80–88%", weekly.map((w) => Math.round(w.moderate_min)), css("--seq-4"), { borderColor: css("--surface-solid"), borderWidth: { top: 2 } }),
+      bar("Hard >88%", weekly.map((w) => Math.round(w.hard_min)), css("--seq-6"), { borderColor: css("--surface-solid"), borderWidth: { top: 2 } }),
     ] }, options: o });
   }
 
@@ -352,7 +385,7 @@
     o.plugins.tooltip.callbacks = { label: (i) => `${i.dataset.label}: ${i.raw == null ? "–" : i.raw.toFixed(2)}` };
     chart("efChart", { data: { labels: daily.map((d) => shortDate(d.date)), datasets: [
       line("Trend (last 10 runs)", trend, css("--ink")),
-      line("Run", pts, css("--run"), { showLine: false, pointRadius: 3.5, pointBorderColor: css("--surface"), pointBorderWidth: 1 }),
+      line("Run", pts, css("--run"), { showLine: false, pointRadius: 3.5, pointBorderColor: css("--surface-solid"), pointBorderWidth: 1 }),
     ] }, options: o });
   }
 
@@ -474,9 +507,11 @@
   }
 
   // ---------- tables + footer ----------
-  function renderTables(runs) {
+  function renderRunsTable(runs) {
     $("#runsTable").innerHTML = `<thead><tr><th>Date</th><th>Run</th><th class="num">km</th><th class="num">Pace /km</th><th class="num">Avg HR</th><th class="num">Efficiency</th><th class="num">Load</th></tr></thead><tbody>${
       runs.slice(0, 60).map((r) => `<tr><td>${shortDate(r.date)}</td><td>${esc(r.name)}</td><td class="num">${fmt(r.km, 1)}</td><td class="num">${pace(r.pace_s_km)}</td><td class="num">${fmt(r.avg_hr)}</td><td class="num">${r.ef ? r.ef.toFixed(2) : "–"}</td><td class="num">${fmt(r.load)}</td></tr>`).join("")}</tbody>`;
+  }
+  function renderSoreTable() {
     const s = state.data.soreness;
     $("#soreTable").innerHTML = `<thead><tr><th>Date</th><th>Region</th><th class="num">Level</th><th>Type</th><th>Note</th></tr></thead><tbody>${
       s.slice(0, 120).map((x) => `<tr><td>${shortDate(x.date)}</td><td>${esc(BodyMap.LABELS[x.region] || x.region)}${x.side !== "both" ? ` (${x.side})` : ""}</td><td class="num">${x.level}/10</td><td><span class="tag ${x.kind}">${x.kind}</span></td><td>${esc(x.note || "")}</td></tr>`).join("")}</tbody>`;
@@ -494,14 +529,6 @@
   const stat = (label, value, unit = "", note = "", pillHtml = "") =>
     `<div class="stat"><div class="l">${esc(label)}</div><div class="v">${value}<small> ${esc(unit)}</small></div>${pillHtml}${note ? `<div class="t">${esc(note)}</div>` : ""}</div>`;
 
-  function renderAnalysis(A) {
-    renderWeek(A.week);
-    renderRhythm(A.rhythm);
-    renderEffects(A.effects);
-    renderRunQuality(A.running);
-    renderBalance(A.balance);
-    renderFuel(A.fuel);
-  }
 
   function renderWeek(W) {
     $("#weekHint").textContent = `Mon–today (${W.days_in} of 7 days) vs last week vs your previous 4-week average`;
@@ -546,14 +573,19 @@
     const t = R.typical || {};
     if (t.run) st.push(stat("Typical run start", hm(t.run.median), "", `${pct(t.run.evening_share)} after 7pm · spread ±${fmt(t.run.sd, 1)} h`));
     if (t.gym) st.push(stat("Typical gym start", hm(t.gym.median), "", `${pct(t.gym.evening_share)} after 7pm · spread ±${fmt(t.gym.sd, 1)} h`));
+    $("#rhythmStats").innerHTML = st.join("") || '<div class="empty">No sessions with start times in the last 12 weeks.</div>';
+    heatmap($("#heatRun"), (R.heat && R.heat.run) || [], SEQ());
+    heatmap($("#heatGym"), (R.heat && R.heat.gym) || [], HOT());
+  }
+
+  function renderEating(R) {
+    const st = [];
     if (R.meals) {
       st.push(stat("Eating window", fmt(R.meals.window_avg, 1), "h", `${hm(R.meals.first_avg)} → ${hm(R.meals.last_avg)} on average`));
       st.push(stat("Protein-rich meals", fmt(R.meals.protein_meals_avg, 1), "/ day", "meals with 25 g+ protein · aim 3–4",
         pill(R.meals.protein_meals_avg >= 3 ? "good" : "warning", R.meals.protein_meals_avg >= 3 ? "on target" : "low")));
     }
-    $("#rhythmStats").innerHTML = st.join("");
-    heatmap($("#heatRun"), (R.heat && R.heat.run) || [], SEQ());
-    heatmap($("#heatGym"), (R.heat && R.heat.gym) || [], HOT());
+    $("#mealStats").innerHTML = st.join("");
 
     const end = state.data.range.end;
     const days = Array.from({ length: 30 }, (_, i) => addDays(end, i - 29));
@@ -684,16 +716,7 @@
     const b = ev.target.closest("button"); if (!b) return;
     state.bodyMode = b.dataset.mode; document.querySelectorAll("#bodyMode button").forEach((x) => x.classList.toggle("on", x === b)); renderBody();
   });
-  $("#themeBtn").onclick = () => {
-    const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark"; store.set("fr.theme", document.documentElement.dataset.theme); themeLabel(); render();
-  };
-  function themeLabel() {
-    const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-    $("#themeBtn").textContent = dark ? "Light mode" : "Dark mode";
-  }
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { themeLabel(); if (state.data) render(); });
-  let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => state.data && renderCalendar(state.data.daily), 200); });
+  let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => state.data && state.page === "training" && renderCalendar(state.data.daily), 200); });
   if (STATIC && !CLOUD) $("#syncBtn").hidden = true;
   $("#syncBtn").onclick = async () => {
     const b = $("#syncBtn"); b.disabled = true; b.textContent = "Syncing…";
@@ -711,9 +734,8 @@
     b.disabled = false; b.textContent = "Sync";
   };
 
-  const savedTheme = store.get("fr.theme"); if (savedTheme) document.documentElement.dataset.theme = savedTheme;
-  themeLabel();
   const savedDays = store.get("fr.days");
   if (savedDays) { state.days = savedDays; document.querySelectorAll("#range button").forEach((x) => x.classList.toggle("on", +x.dataset.days === savedDays)); }
+  setPage(location.hash.slice(1));
   load().catch((e) => banner("Could not load report: " + esc(e.message)));
 })();
