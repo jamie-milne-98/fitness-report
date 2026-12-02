@@ -1,6 +1,6 @@
-# Training Report · Odyssey
+# Training Report · My Odyssey
 
-**Odyssey** is the dashboard's look: a futuristic, starfield-themed **life RPG** on top of the training report. You earn XP for runs, gym sessions, hitting protein, staying under your calories and revising for certifications; you level up, keep a streak, work through a main quest line and unlock hidden achievements. See [Life RPG](#life-rpg).
+**My Odyssey** is the dashboard's look: a futuristic, starfield-themed **life RPG** on top of the training report. You earn XP for runs, gym sessions, hitting protein, staying under your calories and revising for certifications; you level up, keep a streak, work through a main quest line and unlock hidden achievements. See [Life RPG](#life-rpg).
 
 A self-hosted dashboard that pulls your **COROS**, **Strava**, **Hevy** and **MacroFactor** data into one SQLite file (APIs where available, MacroFactor's own export file otherwise) and shows gym, running, recovery and nutrition together. It also has a clickable body map for logging soreness and pain.
 
