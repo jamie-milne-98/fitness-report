@@ -93,6 +93,14 @@ CREATE TABLE IF NOT EXISTS soreness (
 );
 CREATE INDEX IF NOT EXISTS idx_sore_date ON soreness(date);
 
+CREATE TABLE IF NOT EXISTS gear (     -- shoes (and bikes) from Strava, with lifetime distance
+    id TEXT PRIMARY KEY,            -- Strava gear id, e.g. g12345
+    kind TEXT NOT NULL,             -- shoes | bike
+    name TEXT, brand TEXT, model TEXT,
+    distance_m REAL, is_primary INTEGER, retired INTEGER,
+    raw TEXT
+);
+
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 """
 

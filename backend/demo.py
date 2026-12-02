@@ -42,13 +42,14 @@ def seed(days: int = 240) -> None:
     start = end - timedelta(days=days)
     with db.session() as c:
         for t in ("activities", "workouts", "workout_sets", "exercise_templates", "daily_health", "food_entries",
-                  "nutrition", "weight", "steps", "soreness"):
+                  "nutrition", "weight", "steps", "soreness", "gear"):
             c.execute(f"DELETE FROM {t}")
         db.kv_set(c, "rpg.state", None)
         for tid, title, prim, sec, *_ in TEMPLATES:
             db.upsert(c, "exercise_templates", {"id": tid, "title": title, "type": "weight_reps",
                                                 "primary_muscle": prim, "secondary_muscles": json.dumps(sec)})
         wt, hard_yesterday = 81.5, False
+        gear_km = {"g-demo-daily": 210.0, "g-demo-daily2": 0.0, "g-demo-fast": 95.0}  # km before the demo window
         evening_yesterday = late_meal_yesterday = False
         d = start
         while d <= end:
@@ -97,7 +98,10 @@ def seed(days: int = 240) -> None:
                        "training_load": round(load), "duplicate_of": None, "raw": "{}"}
                 db.upsert(c, "activities", row)
                 # same run also on Strava, to exercise de-duplication
-                db.upsert(c, "activities", {**row, "id": f"strava:demo-{k}", "source": "strava", "training_load": None})
+                shoe = "g-demo-fast" if title == "Tempo run" else ("g-demo-daily" if t < 0.55 else "g-demo-daily2")
+                gear_km[shoe] += km
+                db.upsert(c, "activities", {**row, "id": f"strava:demo-{k}", "source": "strava", "training_load": None,
+                                            "raw": json.dumps({"gear_id": shoe})})
                 hard_today = title in ("Tempo run", "Long run")
             if d.weekday() == 5 and rnd.random() < 0.3:
                 db.upsert(c, "activities", {"id": f"strava:walk-{k}", "source": "strava", "start_time": iso(d, 10), "date": k,
@@ -149,6 +153,12 @@ def seed(days: int = 240) -> None:
                     ((end - timedelta(days=9)).isoformat(), "knee", "left", 3, "pain", "Mild, stairs"),
                     ((end - timedelta(days=4)).isoformat(), "lower_back", "both", 3, "tight", "After RDLs")]:
             c.execute("INSERT INTO soreness(date, region, side, level, kind, note) VALUES (?,?,?,?,?,?)", row)
+        for gid, name, brand, model, retired in [("g-demo-daily", "Daily trainer (old)", "Brooks", "Ghost 15", 1),
+                                                 ("g-demo-daily2", "Daily trainer", "Brooks", "Ghost 16", 0),
+                                                 ("g-demo-fast", "Tempo shoe", "Nike", "Pegasus Plus", 0)]:
+            db.upsert(c, "gear", {"id": gid, "kind": "shoes", "name": name, "brand": brand, "model": model,
+                                  "distance_m": round(gear_km[gid] * 1000), "is_primary": int(gid == "g-demo-daily2"),
+                                  "retired": retired, "raw": "{}"})
         db.kv_set(c, "macrofactor.goals", {"calories": [2350, 2350, 2550, 2350, 2350, 2550, 2350],
                                            "protein": [165] * 7, "carbs": [], "fat": [], "tdee": 2620, "program": "cut"})
         db.kv_set(c, "demo", True)
@@ -158,7 +168,7 @@ if __name__ == "__main__":
     db.init()
     if "--clear" in sys.argv:
         with db.session() as c:
-            for t in ("activities", "workouts", "workout_sets", "daily_health", "nutrition", "weight", "steps", "soreness"):
+            for t in ("activities", "workouts", "workout_sets", "daily_health", "nutrition", "weight", "steps", "soreness", "gear"):
                 c.execute(f"DELETE FROM {t}")
             db.kv_set(c, "rpg.state", None)
             db.kv_set(c, "demo", False)

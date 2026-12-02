@@ -58,7 +58,8 @@ Ideas for the Training Report, roughly in priority order. Tick items off as they
 - [ ] **Race predictions** from best efforts (Riegel formula) and a goal race countdown with a taper suggestion
 - [ ] **Goals:** race date, target weight, strength targets (e.g. bench e1RM), with progress bars
 - [ ] **Personal records feed:** new lift e1RM bests and run best efforts as they happen
-- [ ] **Shoe mileage** from Strava gear, with a replacement reminder (~600–800 km)
+- [x] **Shoe mileage** from Strava gear, with a replacement forecast (Hangar page)
+- [ ] **Hangar:** a reminder (phone/email) when something moves to *Replace*; link replacements to the wish list so a new pair of shoes can be a reward
 - [ ] **Planned vs actual:** compare COROS scheduled workouts with what I actually did
 - [ ] **HRV-guided suggestion:** a daily "go hard / keep easy / rest" based on HRV vs baseline, form and soreness
 - [ ] **Injury and soreness trends:** which regions keep coming back, and what training preceded them
@@ -85,7 +86,8 @@ The Command Deck and Certifications pages are live (see README, *Life RPG*). Ide
 - [ ] **Revision timer:** start/stop on the phone instead of typing minutes
 - [x] **Level-up rewards:** wish list on the Rewards page, matched to milestone levels by price
 - [ ] **Wish list:** add the things I actually want (the reward track only ever shows my own items)
-- [ ] **Seasonal campaigns:** a 6–8 week arc tied to a race or exam date, with its own quests
+- [x] **Seasonal campaigns:** a 6–8 week arc tied to a race or exam date, with its own quests
+  - [ ] Campaign ideas: a pace goal for the race (from race predictions, section 3) and a mock-exam score quest once the boss fight exists
 - [ ] **Food XP from the food assessment (section 3):** bonus XP for swapping a flagged high-fat food
 - [ ] **Two-way sync with the gamify Claude Code plugin** (`~/.gamify/`), so coding sessions earn XP on the same board
 

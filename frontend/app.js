@@ -4,7 +4,7 @@
 (function () {
   const STATIC = !!window.__REPORT__;
   const CLOUD = !!window.__CLOUD__; // hosted: snapshot data + live soreness API
-  const PAGES = ["deck", "training", "recovery", "nutrition", "certs", "rewards"];
+  const PAGES = ["deck", "training", "recovery", "nutrition", "certs", "rewards", "hangar"];
   const state = { data: null, days: 90, bodyMode: "soreness", selected: null, charts: [], page: "deck" };
   const $ = (s) => document.querySelector(s);
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -126,6 +126,8 @@
       RPG.renderCerts(D);
     } else if (state.page === "rewards") {
       RPG.renderRewards(D);
+    } else if (state.page === "hangar") {
+      Hangar.render(D, { ...RPG.api, esc, fmt, shortDate, todayISO, banner, rerender: () => render() });
     }
     renderFooter(D);
   }

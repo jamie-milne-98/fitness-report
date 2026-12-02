@@ -79,4 +79,37 @@ def sync(days_back: int = 365) -> dict:
                 n += 1
             page += 1
         db.kv_set(c, "strava.after", newest - 3600)  # small overlap catches late uploads
-    return {"activities": n}
+    out = {"activities": n}
+    try:
+        out["gear"] = sync_gear(headers)
+    except Exception as e:  # gear is a nice-to-have; never fail the activity sync over it
+        out["gear_error"] = str(e)
+    return out
+
+
+def sync_gear(headers: dict) -> int:
+    """Shoes and bikes on the athlete profile (needs the profile:read_all scope), with brand/model from /gear/{id}.
+    Strava's distance is the lifetime total of every activity tagged with that gear."""
+    with httpx.Client(base_url=API, headers=headers, timeout=30) as client, db.session() as c:
+        r = client.get("/athlete")
+        r.raise_for_status()
+        ath = r.json()
+        n = 0
+        for kind, items in (("shoes", ath.get("shoes") or []), ("bike", ath.get("bikes") or [])):
+            for g in items:
+                detail = {}
+                d = client.get(f"/gear/{g['id']}")
+                if d.status_code == 200:
+                    detail = d.json()
+                db.upsert(c, "gear", {
+                    "id": g["id"], "kind": kind, "name": g.get("name") or detail.get("name"),
+                    "brand": detail.get("brand_name"), "model": detail.get("model_name"),
+                    "distance_m": detail.get("distance", g.get("distance")),
+                    "is_primary": int(bool(g.get("primary"))), "retired": int(bool(detail.get("retired", g.get("retired")))),
+                    "raw": json.dumps({**g, **detail}),
+                })
+                n += 1
+        # gear no longer on the profile was removed or retired in Strava
+        seen = [g["id"] for g in (ath.get("shoes") or []) + (ath.get("bikes") or [])]
+        c.execute(f"UPDATE gear SET retired = 1 WHERE id NOT IN ({','.join('?' * len(seen)) or "''"})", seen)
+    return n

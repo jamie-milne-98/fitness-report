@@ -1,5 +1,6 @@
 """FastAPI app: JSON API + serves the dashboard. Run: uvicorn backend.app:app --port 8000"""
 import os
+import re
 import threading
 import time
 import traceback
@@ -51,7 +52,7 @@ def run_sync(names=None) -> dict:
             with db.session() as c:  # first real sync replaces the demo dataset entirely
                 if db.kv_get(c, "demo"):
                     for t in ("activities", "workouts", "workout_sets", "exercise_templates", "daily_health",
-                              "nutrition", "weight", "steps", "soreness"):
+                              "nutrition", "weight", "steps", "soreness", "gear"):
                         c.execute(f"DELETE FROM {t}")
                     db.kv_set(c, "macrofactor.goals", None)
                     db.kv_set(c, "rpg.state", None)  # demo XP must not carry over
@@ -179,6 +180,19 @@ async def rpg_player_save(request: Request):
     for b in body.get("reward_bands") or []:
         if not isinstance(b, dict) or not 0 <= b.get("min", -1) <= b.get("max", -1):
             raise HTTPException(422, "invalid price band")
+    for c in body.get("campaigns") or []:
+        ok = isinstance(c, dict) and c.get("kind") in ("race", "exam") and str(c.get("start_date", "")) <= str(c.get("target_date", ""))
+        if not ok or (c["kind"] == "race" and not 1 <= float(c.get("distance_km") or 0) <= 200) or (c["kind"] == "exam" and c.get("cert_id") not in ids):
+            raise HTTPException(422, "invalid campaign")
+        for q in c.get("custom") or []:
+            if not isinstance(q, dict) or not isinstance(q.get("xp"), int) or not 50 <= q["xp"] <= 500:
+                raise HTTPException(422, "invalid campaign quest")
+    for a in body.get("assets") or []:
+        if not isinstance(a, dict) or not str(a.get("name", "")).strip() or not re.fullmatch(r"\d{4}(-\d{2}(-\d{2})?)?", str(a.get("acquired", ""))):
+            raise HTTPException(422, "invalid device")
+    for v in (body.get("gear_prefs") or {}).values():
+        if not isinstance(v, dict) or not 100 <= float(v.get("limit_km") or 0) <= 3000:
+            raise HTTPException(422, "shoe limits must be 100-3000 km")
     body["updated_at"] = datetime.now().isoformat(timespec="seconds")
     with db.session() as c:
         db.kv_set(c, "rpg.player", body)

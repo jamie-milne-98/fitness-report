@@ -22,7 +22,7 @@ Open http://localhost:8000. The first run loads **demo data** so you can explore
 |---|---|---|---|
 | **Hevy (default, free)** | Via Strava. Hevy's free Strava integration writes every set into the Strava activity description; `sources/hevy_strava.py` parses it, and `muscles.py` maps exercise names to muscle groups | Workouts, sets, reps, weight (no RPE; warm-ups inferred) | Relies on Hevy's description format |
 | **Hevy (optional, Pro)** | Official API, `api-key` header, key from hevy.com → Settings → Developer. Used automatically when `HEVY_API_KEY` is set | Adds RPE, real warm-up flags and Hevy's own muscle tags | Official |
-| **Strava** | Official API v3, OAuth. Create an app at strava.com/settings/api with callback domain `localhost`, then open **http://localhost:8000/auth/strava** once | All activities (runs, rides, walks, anything not recorded on COROS) | Official. Note Strava's API terms restrict some uses of the data; personal dashboards are fine |
+| **Strava** | Official API v3, OAuth. Create an app at strava.com/settings/api with callback domain `localhost`, then open **http://localhost:8000/auth/strava** once | All activities (runs, rides, walks, anything not recorded on COROS), and your **shoes and bikes** with lifetime distance (`/athlete` + `/gear/{id}`, needs the `profile:read_all` scope the sign-in already asks for) | Official. Note Strava's API terms restrict some uses of the data; personal dashboards are fine |
 | **COROS** | **Unofficial.** COROS only offers a partner API (you have to apply). This uses the same login and endpoints as the COROS Training Hub website | Activities with COROS training load; daily resting HR, HRV, fatigue/fitness indices and VO₂max where your account exposes them | Can break without notice. Raw payloads are stored so parsing can be fixed |
 | **MacroFactor** | **Export upload.** MacroFactor blocks sign-ins from outside its own app, so you upload its official *Quick Export* (xlsx/csv/zip) about weekly via the dashboard's Nutrition card. Columns are matched by meaning, and all uploads are merged | Daily calories/macros/fibre, calorie & protein targets, expenditure (TDEE), scale weight, body fat, steps | Official export; manual weekly step |
 
@@ -65,7 +65,7 @@ Everything computed rather than measured is labelled in the page footer.
 
 The game model (levels and titles, an XP ledger, weekly missions with a bonus chest, a chapter-by-chapter main quest line, streaks and hidden achievements) is ported from [gamify](https://github.com/defmylife/gamify) by defmylife (MIT licence). gamify awards XP for Claude Code sessions; here XP comes from your own data, and nothing needs Claude Code to run.
 
-**Pages:** Command Deck (level, XP, streak, daily directives, weekly missions, main quests, mission log, achievements, next reward) · Training · Recovery (readiness, body map) · Nutrition · Certifications · Rewards (wish list).
+**Pages:** Command Deck (level, XP, streak, daily directives, weekly missions, main quests, mission log, achievements, next reward) · Training · Recovery (readiness, body map) · Nutrition · Certifications · Rewards (wish list) · Hangar (device and shoe health).
 
 | Earns XP | How much |
 |---|---|
@@ -77,6 +77,7 @@ The game model (levels and titles, an XP ledger, weekly missions with a bonus ch
 | Weekly missions: run 20 km · 3 gym sessions · protein on 5 days · under calories on 5 days · a rest day | 100 · 75 · 75 · 75 · 25, plus 150 for all five |
 | Revision for a certification | 1 per minute, up to 240 a day |
 | Certification passed | 1,000 |
+| Seasonal campaign quests | 150–500 each (your own quests 50–200), +500 for winning the campaign |
 | Main quests and achievements | 50–1,000 each |
 
 **Levels are exponential:** up to level 15 each level needs 20% more XP than the one before; after that the growth slows to 2% a level so the top levels stay reachable. Level 2 = 500 XP, level 5 ≈ 2,700, level 10 ≈ 10,400, level 15 ≈ 29,600, level 20 ≈ 58,000, level 30 ≈ 124,000, level 50 ≈ 302,000, level 100 ≈ 1.2 million (roughly 30 years at 40,000 XP a year). The more the app tracks, the more XP there is to earn, so the curve keeps levels meaningful. The streak counts days you trained, hit a food target or revised.
@@ -88,6 +89,22 @@ The game model (levels and titles, an XP ledger, weekly missions with a bonus ch
 | £ | 0–15 | 30–50 | 10–20 | 40–60 | 75–100 | 50–75 | 20–30 | 60–90 | 25–40 | 150–250 | … | 300–500 |
 
 When you reach a milestone the Command Deck shows the reward; mark it bought once you've treated yourself.
+
+**Seasonal campaigns:** on the Command Deck, plan a 6–8 week campaign ending on a race or an exam date. It starts that many weeks before the date (or today, if sooner) and builds its own quests, scored from your data:
+
+- *Race:* total km (weeks × weekly target) · one long run (75% of race distance for a half or longer, capped at 32 km; 120% for shorter races) · 3 runs a week in all but two weeks · one gym session per week · protein target on 60% of days · a taper (race week at most 70% of an average week) · race day (a run of at least 95% of the distance within a day of the date).
+- *Exam:* the certification's study-hour goal · revision on 3 days a week · a final push in the last two weeks · training on 2 days a week · passing it (within a week of the date).
+
+Add your own quests (+50/100/200 XP) and tick them off. Finish every quest to win the campaign (+500 XP and the *Season Champion* achievement). Ended campaigns go to the archive; removing a campaign removes its XP.
+
+## Hangar
+
+A health check on the things you own, with a best guess at when each needs replacing:
+
+- **Devices** are judged by age against a typical lifespan for their type: laptop and tablet 5–7 years, phone, watch and headphones 3–5, console 6–9. Under 60% of the low end is *Nominal*, then *Monitor*, *Plan replacement* inside the window and *Replace* past it; the best guess is the middle of the window. A year alone counts from mid-year. Set an expected life on a device to override its type. Seeded with Mac (2020), Phone (2025), Watch (2025), PS5 (2021) and iPad (2020); add, edit or mark devices replaced on the page.
+- **Running shoes** come from Strava gear at each sync. Wear is distance against a limit (default 700 km, editable per shoe); the best guess projects the date it hits the limit from your last 8 weeks of km on that shoe. Retire a shoe in Strava and it moves to the retired list.
+
+Devices and shoe limits are saved with the RPG player data (`/api/rpg`).
 
 **How it's stored:** `backend/rpg.py` turns synced data into a daily and weekly XP ledger at every build and keeps it (SQLite locally, Cloudflare KV `rpg_ledger` when hosted), so XP isn't lost when old data leaves the 1-year window. The last 21 days are recalculated each build, so a late MacroFactor upload backdates XP. Certifications, revision, the wish list and price bands are saved through `/api/rpg` (KV `rpg_player`) and count straight away. Targets are adjustable with the `RPG_*` variables in [DEPLOY.md](DEPLOY.md) Step 10.
 
@@ -116,7 +133,7 @@ backend/
   cloud.py          GitHub Actions build for the hosted version
 functions/          Cloudflare Pages functions: login check, soreness API, RPG player API, sync button
 .github/workflows/  scheduled sync + deploy
-frontend/           index.html · app.js · rpg.js (Command Deck + Certifications) · space.js (starfield)
+frontend/           index.html · app.js · rpg.js (Command Deck, campaigns, Certifications, Rewards) · hangar.js · space.js (starfield)
                     · bodymap.js · styles.css · vendor/chart.js (bundled, works offline)
 ```
 

@@ -36,6 +36,7 @@
     <a href="#nutrition" data-page="nutrition"><span class="ico">◍</span><span class="lg">Nutrition</span><span class="sm">Food</span></a>
     <a href="#certs" data-page="certs"><span class="ico">✦</span><span class="lg">Certifications</span><span class="sm">Certs</span></a>
     <a href="#rewards" data-page="rewards"><span class="ico">⬡</span>Rewards</a>
+    <a href="#hangar" data-page="hangar"><span class="ico">▣</span>Hangar</a>
   </nav>
   <div class="controls">
     <div class="seg" id="range" role="group" aria-label="Date range">
@@ -50,6 +51,7 @@
   <!-- ===================== COMMAND DECK ===================== -->
   <section class="page" data-page="deck">
     <div class="card hero" id="hero"></div>
+    <section class="card" id="campaign"></section>
     <section class="grid two">
       <div class="card"><div class="card-h"><h2>Daily directives</h2><span class="hint" id="dirHint"></span></div><ul id="directives" class="quests"></ul></div>
       <div class="card"><div class="card-h"><h2>Weekly missions</h2><span class="hint" id="weekMissionHint"></span></div><ul id="missions" class="quests"></ul></div>
@@ -207,6 +209,11 @@
     <div id="rewardsPage"></div>
   </section>
 
+  <!-- ===================== HANGAR (devices + shoes) ===================== -->
+  <section class="page" data-page="hangar" hidden>
+    <div id="hangarPage"></div>
+  </section>
+
   <!-- ===================== CERTIFICATIONS ===================== -->
   <section class="page" data-page="certs" hidden>
     <div id="certsPage"></div>
@@ -217,6 +224,7 @@
 <script src="/static/space.js"></script>
 <script src="/static/bodymap.js"></script>
 <script src="/static/rpg.js"></script>
+<script src="/static/hangar.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
