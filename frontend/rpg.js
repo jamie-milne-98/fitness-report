@@ -50,6 +50,7 @@ window.RPG = (function () {
     { id: "revision_50h", glyph: "⎔", name: "Archive Keeper", xp: 300, hint: "Many more hours in the archive." },
     { id: "first_cert", glyph: "✦", name: "Certified Pilot", xp: 250, hint: "Prove it under exam conditions." },
     { id: "certs_3", glyph: "❂", name: "Constellation of Credentials", xp: 500, hint: "Three proofs, one sky." },
+    { id: "campaign_won", glyph: "⚑", name: "Season Champion", xp: 300, hint: "See a whole season through." },
   ];
 
   // Wish-list rewards: one wished-for item per milestone level, matched by price band. Levels ending in 0 get
@@ -69,7 +70,7 @@ window.RPG = (function () {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
   };
-  const blank = () => ({ version: 1, profile: { callsign: "Commander", class: "" }, certs: PLACEHOLDERS.map((c) => ({ ...c })), revision: [], wishlist: [], reward_bands: null });
+  const blank = () => ({ version: 1, profile: { callsign: "Commander", class: "" }, certs: PLACEHOLDERS.map((c) => ({ ...c })), revision: [], wishlist: [], reward_bands: null, campaigns: [] });
 
   // ---------- storage ----------
   async function load(c) {
@@ -82,6 +83,7 @@ window.RPG = (function () {
       } catch { player = store.get("fr.rpg.cache") || blank(); }
     }
     player.wishlist = player.wishlist || [];  // older saves have no wish list yet
+    player.campaigns = player.campaigns || [];
   }
 
   const bands = () => [...(player.reward_bands || DEFAULT_BANDS)].sort((a, b) => a.level - b.level);
@@ -116,7 +118,82 @@ window.RPG = (function () {
   const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   const minDate = (a, b) => (!a ? b : !b ? a : a < b ? a : b);
 
-  function compute(R) {
+  // ---------- seasonal campaigns ----------
+  // A 6-8 week arc ending on a race or exam date, with quests generated for it and scored from your data,
+  // plus any custom quests you add. Finishing every quest wins the campaign (+CAMPAIGN_WIN_XP).
+  const CAMPAIGN_WIN_XP = 500;
+  const RACES = [["5K", 5], ["10K", 10], ["Half marathon", 21.1], ["Marathon", 42.2]];
+  const dayRange = (a, b) => { const out = []; for (let d = a; d <= b; d = addDays(d, 1)) out.push(d); return out; };
+
+  function campaignState(c, R, D) {
+    const today = ctx.todayISO();
+    const start = c.start_date, end = c.target_date;
+    const weeks = Math.max(1, Math.round((new Date(end + "T12:00:00") - new Date(start + "T12:00:00")) / 604800000));
+    const days = dayRange(start, minDate(end, today));
+    const daily = Object.fromEntries((D.daily || []).map((d) => [d.date, d]));
+    const awards = (d) => new Set((R.days[d] || []).map((a) => a[0]));
+    const runs = (D.runs || []).filter((r) => r.date >= start && r.date <= end);
+    // first day a running total reaches the target
+    const cumulative = (valueOf, target) => {
+      let tot = 0, doneOn = null;
+      for (const d of days) { tot += valueOf(d) || 0; if (!doneOn && tot >= target) doneOn = d; }
+      return { progress: tot, target, doneOn };
+    };
+    const q = [];
+    if (c.kind === "race") {
+      const km = c.distance_km, wk = R.config.weekly_km;
+      const longKm = Math.round((km >= 21 ? Math.min(km * 0.75, 32) : Math.max(km * 1.2, 6)) * 10) / 10;
+      q.push({ id: "volume", label: `Build the engine: run ${Math.round(weeks * wk)} km`, xp: 200, unit: "km", ...cumulative((d) => (daily[d] || {}).run_km, Math.round(weeks * wk)) });
+      const long = [...runs].sort((a, b) => (a.date < b.date ? -1 : 1)).find((r) => r.km >= longKm && r.date < end);
+      q.push({ id: "long", label: `Long-range probe: one run of ${longKm} km`, xp: 200, unit: "km",
+               progress: Math.max(0, ...runs.filter((r) => r.date < end).map((r) => r.km)), target: longKm, doneOn: long ? long.date : null });
+      // three runs a week in all but two of the weeks
+      let good = 0, doneOn = null;
+      for (let w = 0; w < weeks; w++) {
+        const ws = addDays(start, w * 7), we = addDays(ws, 6);
+        if (we > today && we > end) break;
+        if (runs.filter((r) => r.date >= ws && r.date <= we && r.km >= 0.5).length >= 3) { good++; if (!doneOn && good >= Math.max(1, weeks - 2)) doneOn = minDate(we, end); }
+      }
+      q.push({ id: "cadence", label: `Steady cadence: 3 runs a week in ${Math.max(1, weeks - 2)} weeks`, xp: 200, unit: "weeks", progress: good, target: Math.max(1, weeks - 2), doneOn });
+      q.push({ id: "strength", label: `Hull reinforcement: ${weeks} gym sessions`, xp: 150, unit: "sessions", ...cumulative((d) => (daily[d] || {}).gym_sessions, weeks) });
+      const need = Math.ceil(0.6 * weeks * 7);
+      q.push({ id: "fuel", label: `Fuel the build: protein target on ${need} days`, xp: 150, unit: "days", ...cumulative((d) => awards(d).has("protein") ? 1 : 0, need) });
+      // taper: the last 7 days before race day hold at most 70% of the earlier average week
+      const taperStart = addDays(end, -7), taperEnd = addDays(end, -1);
+      const sumKm = (a, b) => dayRange(a, b).reduce((s, d) => s + ((daily[d] || {}).run_km || 0), 0);
+      const preEnd = minDate(addDays(taperStart, -1), today), preDays = preEnd >= start ? dayRange(start, preEnd).length : 0;
+      const avgWeek = preDays >= 7 ? sumKm(start, preEnd) / (preDays / 7) : 0;
+      const taperKm = sumKm(taperStart, minDate(taperEnd, today));
+      const tapered = today >= taperEnd && avgWeek > 0 && taperKm > 0 && taperKm <= 0.7 * avgWeek;
+      q.push({ id: "taper", label: "Taper protocol: ease off in race week (≤70% of a normal week)", xp: 150, unit: "km",
+               progress: Math.round(taperKm * 10) / 10, target: Math.round(0.7 * avgWeek * 10) / 10, doneOn: tapered ? taperEnd : null, lowerIsBetter: true, startsOn: taperStart });
+      const race = (D.runs || []).find((r) => r.km >= 0.95 * km && r.date >= addDays(end, -1) && r.date <= addDays(end, 1));
+      q.push({ id: "race", label: `Race day: ${km} km on ${ctx.shortDate(end)}`, xp: 400, unit: "km", progress: race ? race.km : 0, target: km, doneOn: race ? race.date : null });
+    } else {
+      const cert = player.certs.find((x) => x.id === c.cert_id) || { goal_hours: 30, name: "the exam" };
+      const revs = player.revision.filter((r) => r.cert_id === c.cert_id && r.date >= start && r.date <= end);
+      const minsOn = {}; revs.forEach((r) => (minsOn[r.date] = (minsOn[r.date] || 0) + r.minutes));
+      const g = cert.goal_hours;
+      q.push({ id: "hours", label: `Study plan: revise ${g} hours`, xp: 300, unit: "h", ...cumulative((d) => (minsOn[d] || 0) / 60, g) });
+      q.push({ id: "often", label: `Little and often: revise on ${3 * weeks} different days`, xp: 200, unit: "days", ...cumulative((d) => (minsOn[d] ? 1 : 0), 3 * weeks) });
+      const finalFrom = addDays(end, -14), fh = Math.max(5, Math.round(g * 0.25));
+      const fin = cumulative((d) => (d >= finalFrom ? (minsOn[d] || 0) / 60 : 0), fh);
+      q.push({ id: "final", label: `Final approach: ${fh} hours in the last 2 weeks`, xp: 200, unit: "h", ...fin });
+      q.push({ id: "body", label: `Sound body: train on ${2 * weeks} days`, xp: 150, unit: "days",
+               ...cumulative((d) => (["run", "gym", "active"].some((k) => awards(d).has(k)) ? 1 : 0), 2 * weeks) });
+      const passed = cert.status === "passed" && cert.passed_on && cert.passed_on >= start && cert.passed_on <= addDays(end, 7) ? cert.passed_on : null;
+      q.push({ id: "exam", label: `Exam day: pass ${cert.name}`, xp: 500, unit: "", progress: passed ? 1 : 0, target: 1, doneOn: passed });
+    }
+    for (const x of c.custom || []) q.push({ id: "custom-" + x.id, custom: x.id, label: x.label, xp: x.xp, unit: "", progress: x.done_on ? 1 : 0, target: 1, doneOn: x.done_on });
+    q.forEach((x) => { if (x.doneOn && x.doneOn > today) x.doneOn = null; x.progress = Math.round(x.progress * 10) / 10; });
+    const done = q.filter((x) => x.doneOn).length;
+    const won = done === q.length ? q.map((x) => x.doneOn).sort().pop() : null;
+    const status = won ? "won" : today < start ? "upcoming" : today <= addDays(end, 7) ? "active" : "ended";
+    const week = Math.min(weeks, Math.max(1, Math.floor((new Date(today + "T12:00:00") - new Date(start + "T12:00:00")) / 604800000) + 1));
+    return { ...c, weeks, week, quests: q, done, won, status, daysLeft: Math.round((new Date(end + "T12:00:00") - new Date(today + "T12:00:00")) / 86400000) };
+  }
+
+  function compute(R, D) {
     const today = ctx.todayISO();
     const entries = [];
     for (const [date, aw] of Object.entries(R.days)) for (const [id, label, xp] of aw) entries.push({ date, id, label, xp, kind: "fitness" });
@@ -144,6 +221,15 @@ window.RPG = (function () {
       if (i === 0) M.first_cert = c.passed_on;
       if (i === 2) M.certs_3 = c.passed_on;
     });
+
+    const campaigns = D ? (player.campaigns || []).map((c) => campaignState(c, R, D)) : [];
+    for (const c of campaigns) {
+      for (const x of c.quests.filter((x) => x.doneOn)) entries.push({ date: x.doneOn, id: "cq", label: `${c.name}: ${x.label.split(":")[0]}`, xp: x.xp, kind: "campaign" });
+      if (c.won) {
+        entries.push({ date: c.won, id: "cwin", label: `Campaign won: ${c.name}`, xp: CAMPAIGN_WIN_XP, kind: "campaign" });
+        M.campaign_won = minDate(M.campaign_won, c.won);
+      }
+    }
 
     // streak: days you trained, hit a food target, revised or passed an exam (logging food or steps alone don't count)
     const STREAK = new Set(["run", "gym", "active", "protein", "under_cal", "rev", "cert"]);
@@ -180,7 +266,7 @@ window.RPG = (function () {
     const lvl = L[li], next = L[li + 1] || null;
     const rewards = rewardTrack(L, lvl.level);
     const today_xp = entries.filter((e) => e.date === today).reduce((s, e) => s + e.xp, 0);
-    return { entries, total, lvl, next, rewards, streak, longest, quests, achievements, today_xp,
+    return { entries, total, lvl, next, rewards, campaigns, streak, longest, quests, achievements, today_xp,
              revision_min: mins, revision_xp: entries.filter((e) => e.kind === "study").reduce((s, e) => s + e.xp, 0) };
   }
 
@@ -210,7 +296,7 @@ window.RPG = (function () {
   function renderDeck(report) {
     const R = report.rpg, { esc, fmt, shortDate } = ctx;
     if (!R) { document.getElementById("hero").innerHTML = '<p class="hint">RPG data appears after the next sync.</p>'; return; }
-    const G = compute(R);
+    const G = compute(R, report);
     const span = G.next ? G.next.xp - G.lvl.xp : 1, into = G.total - G.lvl.xp;
     const pctTo = G.next ? Math.min(100, (into / span) * 100) : 100;
     const passed = player.certs.filter((c) => c.status === "passed").length;
@@ -251,6 +337,8 @@ window.RPG = (function () {
       player.profile = { callsign: document.getElementById("csIn").value.trim() || "Commander", class: document.getElementById("clsIn").value.trim() };
       ui.editCallsign = false; await save(); renderDeck(report);
     };
+
+    renderCampaigns(report, G);
 
     // daily directives
     const T = R.today;
@@ -295,10 +383,100 @@ window.RPG = (function () {
       <tr><td>Weekly missions</td><td>Run ${fmt(cfg.weekly_km)} km (100), ${cfg.weekly_gym} gym sessions (75), protein on 5 days (75), under calories on 5 days (75), a rest day (25); all five: supply cache +${R.chest_xp}</td></tr>
       <tr><td>Revision</td><td>1 XP per minute, up to ${REVISION_DAILY_CAP} a day</td></tr>
       <tr><td>Certification passed</td><td>${fmt(CERT_PASS_XP)} XP</td></tr>
+      <tr><td>Seasonal campaign quests</td><td>150–500 XP each; +${CAMPAIGN_WIN_XP} XP for winning the whole campaign</td></tr>
       <tr><td>Main quests and achievements</td><td>Bonus XP shown on each</td></tr>
       </tbody></table></div>
       <p class="hint">Levels are exponential: up to level 15 each needs 20% more XP than the last, then 2% more (level 10 ≈ ${fmt(R.levels[9].xp)} XP, level 20 ≈ ${fmt(R.levels[19].xp)}, level 50 ≈ ${fmt(R.levels[49].xp)}, level 100 ≈ ${fmt(R.levels[99].xp)}). Every 5th level can unlock an item from your wish list. Fitness XP is worked out at each sync (every 3 hours) and kept permanently; the last ${21} days are recalculated so late food uploads still count. Revision XP shows straight away.</p>`;
     ceremony(G);
+  }
+
+  function renderCampaigns(report, G) {
+    const { esc, fmt, shortDate, todayISO } = ctx;
+    const el = document.getElementById("campaign");
+    const live = G.campaigns.filter((c) => c.status === "active" || c.status === "upcoming" || (c.status === "won" && c.target_date >= addDays(todayISO(), -7)));
+    const past = G.campaigns.filter((c) => !live.includes(c));
+    const showForm = ui.planCampaign || !live.length;
+    const openCerts = player.certs.filter((c) => c.status !== "passed");
+    const minTarget = addDays(todayISO(), 7);
+    const form = `
+      <form id="campForm" class="camp-form">
+        <div class="form-row"><label>Campaign name<input name="name" required maxlength="80" placeholder="e.g. Spring half marathon"></label>
+          <label>Type<select name="kind" id="campKind"><option value="race">Race</option><option value="exam">Exam</option></select></label></div>
+        <div class="form-row"><label>Race or exam date<input name="target_date" type="date" required min="${minTarget}"></label>
+          <label>Length<select name="weeks"><option value="8">8 weeks</option><option value="7">7 weeks</option><option value="6">6 weeks</option></select></label></div>
+        <div class="form-row" data-for="race"><label>Distance<select name="distance">${RACES.map(([n, k]) => `<option value="${k}">${n} (${k} km)</option>`).join("")}<option value="custom">Other…</option></select></label>
+          <label>Other distance (km)<input name="custom_km" type="number" min="1" max="200" step="0.1" placeholder="only for Other"></label></div>
+        <div data-for="exam" hidden>${openCerts.length ? `<label>Certification<select name="cert_id">${openCerts.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select></label>`
+          : '<p class="hint">Add the certification on the <a href="#certs">Certifications</a> page first.</p>'}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small-btn">Launch campaign</button>${live.length ? '<button type="button" class="btn ghost small-btn" id="campCancel">Cancel</button>' : ""}</div>
+        <p class="hint" style="margin:0">The campaign runs for the weeks before the date (or from today, if that's sooner) and builds its own quests: volume, long run, consistency, strength, fuel, taper and race day for a race; study hours, little-and-often, final approach, training and exam day for an exam. Win them all for +${CAMPAIGN_WIN_XP} XP.</p>
+      </form>`;
+
+    const card = (c) => {
+      const when = c.status === "upcoming" ? `starts ${shortDate(c.start_date)}` : c.status === "won" ? "campaign won" : c.daysLeft > 0 ? `week ${c.week} of ${c.weeks} · ${c.daysLeft} days to go` : c.daysLeft === 0 ? "today is the day" : "debrief";
+      return `<div class="camp ${c.status}">
+        <div class="camp-head">
+          <div><span class="camp-kind">${c.kind === "race" ? "RACE CAMPAIGN" : "EXAM CAMPAIGN"} · ${shortDate(c.target_date)}</span><h3>${esc(c.name)}</h3><span class="hint">${when}</span></div>
+          <div class="camp-score"><b>${c.done}</b>/${c.quests.length}<small>quests</small></div>
+        </div>
+        <div class="xpbar"><i style="width:${(c.done / c.quests.length) * 100}%"></i></div>
+        <ul class="quests">${c.quests.map((x) => {
+          const prog = x.custom ? null : x.lowerIsBetter ? null : Math.min(1, x.target ? x.progress / x.target : 0);
+          const detail = x.lowerIsBetter && !x.doneOn ? (todayISO() < x.startsOn ? `race week starts ${shortDate(x.startsOn)}: keep it under 70% of your average week` : `${fmt(x.progress, 1)} km so far · stay at or under ${fmt(x.target, 1)} km`) : x.custom ? (x.doneOn ? `done ${shortDate(x.doneOn)}` : "tick it off when it's done") : x.unit ? `${fmt(x.progress, x.unit === "km" || x.unit === "h" ? 1 : 0)} / ${fmt(x.target, x.unit === "km" || x.unit === "h" ? 1 : 0)} ${x.unit}` : x.doneOn ? `done ${shortDate(x.doneOn)}` : "";
+          const label = x.custom ? `<button class="icon-btn" data-tick="${esc(c.id)}|${esc(x.custom)}" style="text-decoration:none;color:inherit;font-weight:600">${esc(x.label)}</button>` : null;
+          return label
+            ? `<li class="${x.doneOn ? "done" : ""}"><span class="chk">${x.doneOn ? "✓" : ""}</span><div><b>${label}</b><span class="d">${esc(detail)}</span></div><span class="xp-tag">+${x.xp} XP</span></li>`
+            : questItem(!!x.doneOn, x.label, detail, `+${x.xp} XP`, prog);
+        }).join("")}
+          <li class="chest ${c.won ? "done" : ""}"><span class="chk">${c.won ? "✓" : "⚑"}</span><div><b>Campaign victory</b><span class="d">complete every quest</span></div><span class="xp-tag">+${CAMPAIGN_WIN_XP} XP</span></li>
+        </ul>
+        <form class="custom-q" data-camp="${esc(c.id)}"><input name="label" maxlength="120" placeholder="Add your own quest, e.g. recce the race route" required>
+          <select name="xp"><option value="50">+50</option><option value="100" selected>+100</option><option value="200">+200</option></select><button class="btn ghost small-btn">Add</button></form>
+        <button class="more-btn" data-abandon="${esc(c.id)}">Abandon campaign</button>
+      </div>`;
+    };
+    el.innerHTML = `<div class="card-h"><h2>Seasonal campaign</h2>${live.length && !showForm ? '<button class="btn ghost small-btn" id="campPlan">Plan another</button>' : '<span class="hint">a 6–8 week arc toward a race or an exam</span>'}</div>
+      ${live.map(card).join("")}${showForm ? form : ""}
+      ${past.length ? `<details class="camp-archive"><summary class="hint">Campaign archive (${past.length})</summary><ul class="log">${past.map((c) =>
+        `<li><span class="when">${shortDate(c.target_date)}</span><span>${esc(c.name)}<span class="k">${c.won ? "won" : `${c.done}/${c.quests.length} quests`}</span></span><button class="more-btn" data-abandon="${esc(c.id)}">Remove</button></li>`).join("")}</ul></details>` : ""}`;
+
+    const kindSel = document.getElementById("campKind");
+    if (kindSel) kindSel.onchange = () => el.querySelectorAll("[data-for]").forEach((x) => (x.hidden = x.dataset.for !== kindSel.value));
+    const plan = document.getElementById("campPlan"); if (plan) plan.onclick = () => { ui.planCampaign = true; ctx.rerender(); };
+    const cancel = document.getElementById("campCancel"); if (cancel) cancel.onclick = () => { ui.planCampaign = false; ctx.rerender(); };
+    const f = document.getElementById("campForm");
+    if (f) f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const d = new FormData(f), kind = d.get("kind"), target = d.get("target_date"), weeks = +d.get("weeks");
+      if (!target || target < minTarget) { ctx.banner("Pick a date at least a week away."); return; }
+      const km = d.get("distance") === "custom" ? +d.get("custom_km") : +d.get("distance");
+      if (kind === "race" && !(km >= 1 && km <= 200)) { ctx.banner("Enter a race distance between 1 and 200 km."); return; }
+      if (kind === "exam" && !d.get("cert_id")) { ctx.banner("Add the certification first, on the Certifications page."); return; }
+      const start = [addDays(target, -7 * weeks), todayISO()].sort().pop();
+      player.campaigns.push({ id: String(Date.now()), name: String(d.get("name")).trim(), kind, target_date: target, start_date: start, weeks,
+                              distance_km: kind === "race" ? km : null, cert_id: kind === "exam" ? d.get("cert_id") : null, custom: [], created_on: todayISO() });
+      ui.planCampaign = false;
+      if (await save()) { toast(`Campaign launched: <b>${esc(String(d.get("name")))}</b>`); ctx.rerender(); }
+    };
+    el.querySelectorAll("form.custom-q").forEach((cf) => (cf.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const c = player.campaigns.find((x) => x.id === cf.dataset.camp), d = new FormData(cf);
+      c.custom = c.custom || [];
+      c.custom.push({ id: String(Date.now()), label: String(d.get("label")).trim().slice(0, 120), xp: +d.get("xp"), done_on: null });
+      if (await save()) ctx.rerender();
+    }));
+    el.querySelectorAll("[data-tick]").forEach((b) => (b.onclick = async () => {
+      const [cid, qid] = b.dataset.tick.split("|");
+      const x = (player.campaigns.find((c) => c.id === cid).custom || []).find((y) => y.id === qid);
+      x.done_on = x.done_on ? null : todayISO();
+      if (await save()) { if (x.done_on) toast(`<b>+${x.xp} XP</b> · ${esc(x.label)}`); ctx.rerender(); }
+    }));
+    el.querySelectorAll("[data-abandon]").forEach((b) => (b.onclick = async () => {
+      const c = player.campaigns.find((x) => x.id === b.dataset.abandon);
+      if (!confirm(`Remove the campaign "${c.name}"? Its quest XP is removed too.`)) return;
+      player.campaigns = player.campaigns.filter((x) => x.id !== c.id);
+      if (await save()) ctx.rerender();
+    }));
   }
 
   function rewardLine(G) {
@@ -322,7 +500,7 @@ window.RPG = (function () {
   function renderCerts(report) {
     const { esc, fmt, shortDate, todayISO } = ctx;
     const el = document.getElementById("certsPage");
-    const G = report.rpg ? compute(report.rpg) : null;
+    const G = report.rpg ? compute(report.rpg, report) : null;
     const minsBy = {}; player.revision.forEach((r) => (minsBy[r.cert_id] = (minsBy[r.cert_id] || 0) + r.minutes));
     const passed = player.certs.filter((c) => c.status === "passed");
     const upcoming = player.certs.filter((c) => c.status !== "passed" && c.target_date && c.target_date >= todayISO()).sort((a, b) => (a.target_date < b.target_date ? -1 : 1))[0];
@@ -382,12 +560,12 @@ window.RPG = (function () {
       if (!(minutes >= 1 && minutes <= 720)) { ctx.banner("Enter between 1 and 720 minutes."); return; }
       const c = player.certs.find((x) => x.id === id);
       const date = f.querySelector("[name=date]").value || todayISO();
-      const before = compute(report.rpg || emptyR()).total;
+      const before = compute(report.rpg || emptyR(), report).total;
       player.revision.push({ id: String(Date.now()), cert_id: id, date, minutes, note: f.querySelector("[name=note]").value.trim() });
       if (c.status === "planned") c.status = "studying";
       c.placeholder = false;
       ui.open = null;
-      if (await save()) { toast(`<b>+${compute(report.rpg || emptyR()).total - before} XP</b> · ${minutes} min on ${esc(c.name)}`); ctx.rerender(); }
+      if (await save()) { toast(`<b>+${compute(report.rpg || emptyR(), report).total - before} XP</b> · ${minutes} min on ${esc(c.name)}`); ctx.rerender(); }
     }));
     el.querySelectorAll(".mins button").forEach((b) => (b.onclick = () => { b.closest("form").querySelector("[name=minutes]").value = b.dataset.m; }));
     el.querySelectorAll("form[data-edit]").forEach((f) => (f.onsubmit = async (ev) => {
@@ -468,7 +646,7 @@ window.RPG = (function () {
     const { esc, fmt, shortDate, todayISO } = ctx;
     const el = document.getElementById("rewardsPage");
     const R = report.rpg;
-    const G = R ? compute(R) : null;
+    const G = R ? compute(R, report) : null;
     const cur = G ? G.lvl.level : 1, total = G ? G.total : 0;
     const RT = G ? G.rewards : rewardTrack([{ level: 1, xp: 0 }], 1);
     const ready = RT.track.filter((t) => t.unlocked && t.item && !t.item.bought_on);
@@ -574,5 +752,8 @@ window.RPG = (function () {
     </form>`;
   }
 
-  return { load, renderDeck, renderCerts, renderRewards };
+  // shared with hangar.js
+  const api = { getPlayer: () => player, save, toast };
+
+  return { load, renderDeck, renderCerts, renderRewards, api };
 })();

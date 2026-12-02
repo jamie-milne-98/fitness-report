@@ -249,8 +249,30 @@ def build(days: int = 180) -> dict:
         "run_km_7d": round(run_km_7, 1),
         "soreness": soreness, "readiness": readiness, "insights": insights, "analysis": deep,
     }
+    out["gear"] = _gear(end)
     out["rpg"] = rpg.build(out)
     return out
+
+
+def _gear(end: date) -> list[dict]:
+    """Strava shoes with lifetime km (Strava's own total) plus recent wear from activities tagged with them,
+    used on the Hangar page to project when each pair reaches its replacement distance."""
+    since = (end - timedelta(days=55)).isoformat()
+    with db.session() as c:
+        gear = [dict(r) for r in c.execute("SELECT id, kind, name, brand, model, distance_m, is_primary, retired FROM gear")]
+        usage = {r["g"]: dict(r) for r in c.execute(
+            """SELECT json_extract(raw, '$.gear_id') AS g, MIN(date) AS first_used, MAX(date) AS last_used,
+                      SUM(CASE WHEN date >= ? THEN distance_m ELSE 0 END) AS m_56d, COUNT(*) AS n
+               FROM activities WHERE source = 'strava' AND json_valid(raw) AND json_extract(raw, '$.gear_id') IS NOT NULL
+               GROUP BY g""", (since,))}
+    out = []
+    for g in gear:
+        u = usage.get(g["id"], {})
+        out.append({"id": g["id"], "kind": g["kind"], "name": g["name"], "brand": g["brand"], "model": g["model"],
+                    "km": round((g["distance_m"] or 0) / 1000, 1), "primary": bool(g["is_primary"]), "retired": bool(g["retired"]),
+                    "first_used": u.get("first_used"), "last_used": u.get("last_used"),
+                    "km_per_week": round((u.get("m_56d") or 0) / 1000 / 8, 1), "activities": u.get("n", 0)})
+    return sorted(out, key=lambda x: (x["retired"], x["kind"], -x["km"]))
 
 
 def _readiness(daily, soreness, end):
