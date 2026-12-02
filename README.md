@@ -101,7 +101,7 @@ Add your own quests (+50/100/200 XP) and tick them off. Finish every quest to wi
 
 A health check on the things you own, with a best guess at when each needs replacing:
 
-- **Devices** are judged by age against a typical lifespan for their type: laptop and tablet 5–7 years, phone, watch and headphones 3–5, console 6–9. Under 60% of the low end is *Nominal*, then *Monitor*, *Plan replacement* inside the window and *Replace* past it; the best guess is the middle of the window. A year alone counts from mid-year. Set an expected life on a device to override its type. Seeded with Mac (2020), Phone (2025), Watch (2025), PS5 (2021) and iPad (2020); add, edit or mark devices replaced on the page.
+- **Devices** are judged by age against a typical lifespan for their type: laptop and tablet 5–7 years, phone, watch and headphones 3–5, console 6–9. Under 60% of the low end is *Nominal*, then *Monitor*, *Plan replacement* inside the window and *Replace* past it; the best guess is the middle of the window. A year alone counts from mid-year. Set an expected life on a device to override its type. Seeded with Mac (13-inch MacBook Pro 2020, Intel; its last macOS is Sequoia 15), Phone (iPhone 15 128 GB, 2025), Watch (2025), PS5 (2021) and iPad (2020); add, edit or mark devices replaced on the page.
 - **Running shoes** come from Strava gear at each sync. Wear is distance against a limit (default 700 km, editable per shoe); the best guess projects the date it hits the limit from your last 8 weeks of km on that shoe. Retire a shoe in Strava and it moves to the retired list.
 
 Devices and shoe limits are saved with the RPG player data (`/api/rpg`).
