@@ -207,6 +207,7 @@ def update(stored: dict, daily: list[dict], runs: list[dict], end: date, cfg: di
     fresh_from = (end - timedelta(days=RECOMPUTE_DAYS - 1)).isoformat()
     start = cfg.get("start")
     daily = [d for d in daily if not start or d["date"] >= start]
+    runs = [r for r in runs if not start or r["date"] >= start]
     win_start = daily[0]["date"] if daily else end.isoformat()
 
     days = {k: v for k, v in s_days.items() if k < win_start}
@@ -226,7 +227,9 @@ def update(stored: dict, daily: list[dict], runs: list[dict], end: date, cfg: di
     weeks = {k: v for k, v in s_weeks.items() if k not in by_week}
     fresh_week = (date.fromisoformat(fresh_from) - timedelta(days=6)).isoformat()
     for m, rows in by_week.items():
-        if m < win_start:  # partial first week in the window: keep whatever was stored
+        # partial first week of the data window: keep whatever was stored. With a start date, the first week counts
+        # from the start day instead, so the week the game begins can still pay out.
+        if m < win_start and not (start and win_start == start):
             if m in s_weeks:
                 weeks[m] = s_weeks[m]
             continue
@@ -260,7 +263,7 @@ def build(report: dict) -> dict:
     daily = report["daily"]
     today = daily[-1] if daily else {"date": end.isoformat()}
     monday = (end - timedelta(days=end.weekday())).isoformat()
-    week_rows = [d for d in daily if d["date"] >= monday]
+    week_rows = [d for d in daily if d["date"] >= max(monday, cfg["start"] or monday)]
     ch = day_checks(today, cfg)
     earned = {a[0] for a in state["days"].get(today["date"], [])}
     nutrition_seen = max((d["date"] for d in daily if d.get("calories")), default=None)

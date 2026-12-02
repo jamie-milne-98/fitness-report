@@ -87,3 +87,15 @@ def test_levels_grow_exponentially_then_slow_after_15():
     assert abs(step(15) / step(10) - 1.2 ** 5) < 0.05 * 1.2 ** 5   # +20% a level up to 15
     assert abs(step(60) / step(20) - 1.02 ** 40) < 0.02 * 1.02 ** 40  # +2% a level after
     assert 9000 < lv[9] < 11000 and 280_000 < lv[49] < 320_000 and 1_100_000 < lv[99] < 1_300_000
+
+
+def test_start_date_counts_first_part_week():
+    cfg = {**CFG, "start": "2026-12-02"}  # a Wednesday
+    end = date(2026, 12, 6)
+    daily = [day((date(2026, 11, 23) + timedelta(days=i)).isoformat(), run_km=7) for i in range(14)]
+    runs = [{"date": d["date"], "km": 7} for d in daily]
+    s = rpg.update({}, daily, runs, end, cfg)
+    assert min(s["days"]) == "2026-12-02"           # no XP before the start date
+    assert "w_km" in ids(s["weeks"]["2026-11-30"])  # 5 days x 7 km from the start day still completes the week
+    assert s["milestones"]["first_run"] == "2026-12-02"  # earlier runs don't unlock anything
+    assert "2026-11-23" not in s["weeks"]

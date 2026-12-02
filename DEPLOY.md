@@ -135,7 +135,7 @@ These aren't private. Only add them if you want to change the defaults. Same pag
 | `RPG_WEEKLY_KM` | `20` | Life RPG: the weekly running mission, in km |
 | `RPG_WEEKLY_GYM` | `3` | Life RPG: the weekly gym-sessions mission |
 | `RPG_STEPS` | `10000` | Life RPG: the daily steps directive |
-| `RPG_START` | first day of data | Life RPG: a date (YYYY-MM-DD) before which no XP is awarded, if you'd rather start at level 1 |
+| `RPG_START` | `2026-12-02` (the day the RPG went live) | Life RPG: no XP is awarded before this date (YYYY-MM-DD) |
 
 The Life RPG needs no extra secrets. It keeps your XP ledger (`rpg_ledger`) and your certifications, revision log and wish list (`rpg_player`) in the same Cloudflare storage as the soreness log.
 
