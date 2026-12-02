@@ -52,24 +52,53 @@ window.RPG = (function () {
     { id: "certs_3", glyph: "❂", name: "Constellation of Credentials", xp: 500, hint: "Three proofs, one sky." },
   ];
 
+  // Wish-list rewards: one wished-for item per milestone level, matched by price band. Levels ending in 0 get
+  // bigger treats than the 5s around them; 10, 25, 50 and 100 are landmark levels with the biggest ones.
+  // The bands can be edited on the Rewards page (stored as player.reward_bands).
+  const LANDMARKS = new Set([10, 25, 50, 100]);
+  const DEFAULT_BANDS = [[5, 0, 15], [10, 30, 50], [15, 10, 20], [20, 40, 60], [25, 75, 100], [30, 50, 75], [35, 20, 30],
+    [40, 60, 90], [45, 25, 40], [50, 150, 250], [55, 30, 45], [60, 90, 120], [65, 35, 50], [70, 100, 150], [75, 40, 60],
+    [80, 120, 180], [85, 45, 70], [90, 150, 200], [95, 50, 80], [100, 300, 500]].map(([level, min, max]) => ({ level, min, max }));
+  const money = (v) => "£" + (Number.isInteger(+v) ? (+v).toLocaleString() : (+v).toFixed(2));
+
   let ctx = null;     // helpers from app.js
   let player = null;  // { profile, certs, revision }
-  let ui = { open: null, edit: null, editCallsign: false };
+  let ui = { open: null, edit: null, editCallsign: false, editWish: null };
 
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
   };
-  const blank = () => ({ version: 1, profile: { callsign: "Commander", class: "" }, certs: PLACEHOLDERS.map((c) => ({ ...c })), revision: [] });
+  const blank = () => ({ version: 1, profile: { callsign: "Commander", class: "" }, certs: PLACEHOLDERS.map((c) => ({ ...c })), revision: [], wishlist: [], reward_bands: null });
 
   // ---------- storage ----------
   async function load(c) {
     ctx = c;
-    if (ctx.mode === "static") { player = store.get("fr.rpg") || blank(); return; }
-    try {
-      const r = await fetch("/api/rpg");
-      player = (r.ok && (await r.json())) || blank();
-    } catch { player = store.get("fr.rpg.cache") || blank(); }
+    if (ctx.mode === "static") player = store.get("fr.rpg") || blank();
+    else {
+      try {
+        const r = await fetch("/api/rpg");
+        player = (r.ok && (await r.json())) || blank();
+      } catch { player = store.get("fr.rpg.cache") || blank(); }
+    }
+    player.wishlist = player.wishlist || [];  // older saves have no wish list yet
+  }
+
+  const bands = () => [...(player.reward_bands || DEFAULT_BANDS)].sort((a, b) => a.level - b.level);
+
+  // Earliest-added wish takes the first free milestone whose price band covers it.
+  function rewardTrack(levels, current) {
+    const taken = new Map(), waiting = [];
+    const B = bands();
+    const wishes = [...player.wishlist].sort((a, b) => (a.added_on < b.added_on ? -1 : a.added_on > b.added_on ? 1 : String(a.id).localeCompare(String(b.id))));
+    for (const w of wishes) {
+      const b = B.find((x) => !taken.has(x.level) && w.price >= x.min && w.price <= x.max);
+      if (b) taken.set(b.level, w); else waiting.push(w);
+    }
+    const xpOf = (lv) => (levels.find((x) => x.level === lv) || {}).xp;
+    const track = B.map((b) => ({ ...b, landmark: LANDMARKS.has(b.level), big: b.level % 10 === 0, item: taken.get(b.level) || null,
+                                  xp: xpOf(b.level), unlocked: current >= b.level }));
+    return { track, waiting, levelOf: Object.fromEntries([...taken].map(([lv, w]) => [w.id, lv])) };
   }
 
   async function save() {
@@ -149,8 +178,9 @@ window.RPG = (function () {
     const L = R.levels;
     let li = 0; while (li + 1 < L.length && total >= L[li + 1].xp) li++;
     const lvl = L[li], next = L[li + 1] || null;
+    const rewards = rewardTrack(L, lvl.level);
     const today_xp = entries.filter((e) => e.date === today).reduce((s, e) => s + e.xp, 0);
-    return { entries, total, lvl, next, streak, longest, quests, achievements, today_xp,
+    return { entries, total, lvl, next, rewards, streak, longest, quests, achievements, today_xp,
              revision_min: mins, revision_xp: entries.filter((e) => e.kind === "study").reduce((s, e) => s + e.xp, 0) };
   }
 
@@ -160,7 +190,10 @@ window.RPG = (function () {
     if (seen && G.lvl.level > seen) {
       const el = document.createElement("div");
       el.className = "levelup";
-      el.innerHTML = `<div><small>LEVEL UP</small><b>${G.lvl.level}</b><p>${ctx.esc(G.lvl.title)}</p><button class="btn">Continue the voyage</button></div>`;
+      const won = G.rewards.track.filter((t) => t.item && !t.item.bought_on && t.level > seen && t.level <= G.lvl.level);
+      el.innerHTML = `<div><small>LEVEL UP</small><b>${G.lvl.level}</b><p>${ctx.esc(G.lvl.title)}</p>
+        ${won.map((t) => `<p style="color:var(--ink);letter-spacing:0;font-family:var(--text)">Reward unlocked: <b style="display:inline;font-size:inherit;font-family:inherit">${ctx.esc(t.item.name)}</b> (${money(t.item.price)})</p>`).join("")}
+        <button class="btn">Continue the voyage</button></div>`;
       el.querySelector("button").onclick = () => el.remove();
       el.onclick = (ev) => { if (ev.target === el) el.remove(); };
       document.body.appendChild(el);
@@ -208,6 +241,7 @@ window.RPG = (function () {
           <div><span>Achievements</span><b>${unlocked}</b><small class="hint"> / ${G.achievements.length}</small></div>
           <div><span>Certifications</span><b>${passed}</b><small class="hint"> / ${player.certs.length}</small></div>
         </div>
+        ${rewardLine(G)}
       </div>`;
     const ed = document.getElementById("csEdit");
     if (ed) ed.onclick = () => { ui.editCallsign = true; renderDeck(report); document.getElementById("csIn").focus(); };
@@ -263,8 +297,17 @@ window.RPG = (function () {
       <tr><td>Certification passed</td><td>${fmt(CERT_PASS_XP)} XP</td></tr>
       <tr><td>Main quests and achievements</td><td>Bonus XP shown on each</td></tr>
       </tbody></table></div>
-      <p class="hint">Levels 1–10 use gamify's XP thresholds; the curve continues to level 30. Fitness XP is worked out at each sync (every 3 hours) and kept permanently; the last ${21} days are recalculated so late food uploads still count. Revision XP shows straight away.</p>`;
+      <p class="hint">Levels are exponential: each one needs 20% more XP than the last (level 10 ≈ ${fmt(R.levels[9].xp)} XP, level 20 ≈ ${fmt(R.levels[19].xp)} XP). Every 5th level can unlock an item from your wish list. Fitness XP is worked out at each sync (every 3 hours) and kept permanently; the last ${21} days are recalculated so late food uploads still count. Revision XP shows straight away.</p>`;
     ceremony(G);
+  }
+
+  function rewardLine(G) {
+    const { esc, fmt } = ctx;
+    const ready = G.rewards.track.filter((t) => t.unlocked && t.item && !t.item.bought_on);
+    const next = G.rewards.track.find((t) => !t.unlocked && t.item);
+    if (ready.length) return `<a class="next-reward ready" href="#rewards"><span>🎁</span><span><b>Reward unlocked:</b> ${esc(ready[0].item.name)} (${money(ready[0].item.price)})${ready.length > 1 ? ` and ${ready.length - 1} more` : ""}. Treat yourself, then mark it bought.</span></a>`;
+    if (next) return `<a class="next-reward" href="#rewards"><span>🎁</span><span><b>Next reward:</b> ${esc(next.item.name)} (${money(next.item.price)}) at level ${next.level} · ${fmt(next.xp - G.total)} XP to go</span></a>`;
+    return `<a class="next-reward" href="#rewards"><span>🎁</span><span>Add things you want to your <b>wish list</b> and they become level rewards.</span></a>`;
   }
 
   function questItem(done, label, detail, xp, prog, link) {
@@ -420,5 +463,116 @@ window.RPG = (function () {
     </div>`;
   }
 
-  return { load, renderDeck, renderCerts };
+  // ---------- Rewards (wish list) ----------
+  function renderRewards(report) {
+    const { esc, fmt, shortDate, todayISO } = ctx;
+    const el = document.getElementById("rewardsPage");
+    const R = report.rpg;
+    const G = R ? compute(R) : null;
+    const cur = G ? G.lvl.level : 1, total = G ? G.total : 0;
+    const RT = G ? G.rewards : rewardTrack([{ level: 1, xp: 0 }], 1);
+    const ready = RT.track.filter((t) => t.unlocked && t.item && !t.item.bought_on);
+    const next = RT.track.find((t) => !t.unlocked && t.item);
+    const link = (w) => (/^https?:\/\//i.test(w.url || "") ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${esc(w.name)}</a>` : esc(w.name));
+    const value = player.wishlist.filter((w) => !w.bought_on).reduce((s, w) => s + w.price, 0);
+
+    el.innerHTML = `
+      <section class="tiles">
+        <div class="tile"><div class="label">Level</div><div class="value">${cur}</div><span class="delta">${G ? esc(G.lvl.title) : ""}</span></div>
+        <div class="tile"><div class="label">Ready to claim</div><div class="value">${ready.length}</div><span class="delta">${ready.length ? esc(ready[0].item.name) : "nothing unlocked yet"}</span></div>
+        <div class="tile"><div class="label">Next reward</div><div class="value">${next ? "L" + next.level : "–"}</div><span class="delta">${next ? `${fmt(next.xp - total)} XP to go` : "add a wish that fits a band"}</span></div>
+        <div class="tile"><div class="label">Wish list</div><div class="value">${player.wishlist.filter((w) => !w.bought_on).length}<small>items</small></div><span class="delta">${money(value)} still to earn</span></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Reward track</h2><span class="hint">one wish per milestone · only items from your wish list · ★ landmark levels</span></div>
+        <div class="track">${RT.track.map((t) => `
+          <div class="milestone ${t.landmark ? "landmark" : t.big ? "big" : ""} ${t.item ? (t.item.bought_on ? "bought" : t.unlocked ? "ready" : "") : "empty"} ${t.unlocked ? "unlocked" : ""}">
+            <span class="n">LEVEL ${t.level}${t.landmark ? " ★" : ""}</span>
+            <span class="band">${money(t.min)}–${money(t.max)}</span>
+            ${t.item ? `<b>${link(t.item)}</b><span class="price">${money(t.item.price)}</span>` : `<b class="none">No wish in this range yet</b>`}
+            <span class="st">${!t.item ? "" : t.item.bought_on ? `✓ Bought ${shortDate(t.item.bought_on)}` : t.unlocked ? `<button class="btn gold small-btn" data-buy="${esc(t.item.id)}">Mark as bought</button>` : `${fmt(Math.max(0, t.xp - total))} XP to go`}</span>
+          </div>`).join("")}
+        </div>
+      </section>
+      <section class="grid two">
+        <div class="card">
+          <div class="card-h"><h2>Wish list</h2><span class="hint">things you want · earliest added gets the first matching milestone</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Item</th><th class="num">Price</th><th>Milestone</th><th></th></tr></thead><tbody>${
+            player.wishlist.map((w) => ui.editWish === w.id ? `<tr><td colspan="4">${wishForm(w)}</td></tr>` : `<tr>
+              <td style="white-space:normal">${link(w)}${w.notes ? `<br><span class="hint">${esc(w.notes)}</span>` : ""}</td>
+              <td class="num">${money(w.price)}</td>
+              <td>${w.bought_on ? `✓ bought` : RT.levelOf[w.id] ? `Level ${RT.levelOf[w.id]}${cur >= RT.levelOf[w.id] ? " · unlocked" : ""}` : `<span class="hint">waiting: no free band fits</span>`}</td>
+              <td style="text-align:right"><button class="more-btn" data-editwish="${esc(w.id)}">Edit</button> <button class="more-btn" data-delwish="${esc(w.id)}">Delete</button></td></tr>`).join("")
+            || '<tr><td colspan="4" class="hint">Nothing yet. Add the first thing you want below.</td></tr>'}</tbody></table></div>
+          ${RT.waiting.length ? `<p class="hint">${RT.waiting.length} item${RT.waiting.length > 1 ? "s are" : " is"} waiting because every milestone whose band covers the price is already taken. Widen a band below, or it moves up when a matching item is deleted.</p>` : ""}
+          <h3 style="margin-top:14px;color:var(--ink)">Add a wish</h3>${wishForm(null)}
+        </div>
+        <details class="card rules" style="align-self:start">
+          <summary><h2>Price bands</h2></summary>
+          <p class="hint">The price range each milestone accepts. Levels ending in 0 take bigger treats than the 5s around them; ★ landmark levels take the biggest.</p>
+          <form id="bandForm"><div class="table-wrap" style="max-height:none"><table><thead><tr><th>Level</th><th>From £</th><th>To £</th></tr></thead><tbody>${
+            bands().map((b) => `<tr><td>${b.level}${LANDMARKS.has(b.level) ? " ★" : ""}</td>
+              <td><input class="band-in" type="number" min="0" step="1" name="min-${b.level}" value="${b.min}"></td>
+              <td><input class="band-in" type="number" min="0" step="1" name="max-${b.level}" value="${b.max}"></td></tr>`).join("")}</tbody></table></div>
+            <div class="actions" style="display:flex;gap:6px;margin-top:10px"><button class="btn small-btn">Save bands</button><button type="button" class="btn ghost small-btn" id="bandReset">Reset to defaults</button></div>
+          </form>
+        </details>
+      </section>`;
+
+    const readWish = (f) => {
+      const d = new FormData(f), price = Math.round(+d.get("price") * 100) / 100;
+      if (!(price >= 0 && price <= 100000)) { ctx.banner("Enter a price between £0 and £100,000."); return null; }
+      const url = String(d.get("url") || "").trim();
+      if (url && !/^https?:\/\//i.test(url)) { ctx.banner("Links must start with http:// or https://"); return null; }
+      return { name: String(d.get("name")).trim().slice(0, 120), price, url, notes: String(d.get("notes") || "").trim().slice(0, 300) };
+    };
+    el.querySelectorAll("form[data-wish]").forEach((f) => (f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const v = readWish(f); if (!v || !v.name) return;
+      const id = f.dataset.wish;
+      if (id === "new") player.wishlist.push({ id: String(Date.now()), ...v, added_on: todayISO(), bought_on: null });
+      else Object.assign(player.wishlist.find((w) => w.id === id), v);
+      ui.editWish = null;
+      if (await save()) {
+        const lv = rewardTrack(R ? R.levels : [{ level: 1, xp: 0 }], cur).levelOf[id === "new" ? player.wishlist[player.wishlist.length - 1].id : id];
+        toast(lv ? `<b>${esc(v.name)}</b> is your level ${lv} reward` : `<b>${esc(v.name)}</b> added · waiting for a milestone that fits ${money(v.price)}`);
+        ctx.rerender();
+      }
+    }));
+    el.querySelectorAll("[data-cancelwish]").forEach((b) => (b.onclick = () => { ui.editWish = null; ctx.rerender(); }));
+    el.querySelectorAll("[data-editwish]").forEach((b) => (b.onclick = () => { ui.editWish = b.dataset.editwish; ctx.rerender(); }));
+    el.querySelectorAll("[data-delwish]").forEach((b) => (b.onclick = async () => {
+      const w = player.wishlist.find((x) => x.id === b.dataset.delwish);
+      if (!confirm(`Remove ${w.name} from your wish list?`)) return;
+      player.wishlist = player.wishlist.filter((x) => x.id !== w.id);
+      if (await save()) ctx.rerender();
+    }));
+    el.querySelectorAll("[data-buy]").forEach((b) => (b.onclick = async () => {
+      const w = player.wishlist.find((x) => x.id === b.dataset.buy);
+      w.bought_on = todayISO();
+      if (await save()) { toast(`Enjoy it: <b>${esc(w.name)}</b>`); ctx.rerender(); }
+    }));
+    el.querySelector("#bandForm").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const d = new FormData(ev.target);
+      const nb = bands().map((b) => ({ level: b.level, min: +d.get("min-" + b.level), max: +d.get("max-" + b.level) }));
+      if (nb.some((b) => !(b.min >= 0 && b.max >= b.min))) { ctx.banner("Each band needs a 'from' price no higher than its 'to' price."); return; }
+      player.reward_bands = nb;
+      if (await save()) { toast("Price bands saved"); ctx.rerender(); }
+    };
+    el.querySelector("#bandReset").onclick = async () => { player.reward_bands = null; if (await save()) ctx.rerender(); };
+  }
+
+  function wishForm(w) {
+    const { esc } = ctx;
+    return `<form data-wish="${w ? esc(w.id) : "new"}" class="wish-form">
+      <div class="form-row"><label>Item<input name="name" required maxlength="120" value="${w ? esc(w.name) : ""}" placeholder="e.g. a new board game"></label>
+        <label>Price (£)<input name="price" type="number" min="0" max="100000" step="0.01" required value="${w ? w.price : ""}"></label></div>
+      <label>Link (optional)<input name="url" type="url" maxlength="500" value="${w ? esc(w.url || "") : ""}" placeholder="https://"></label>
+      <label>Notes (optional)<input name="notes" maxlength="300" value="${w ? esc(w.notes || "") : ""}"></label>
+      <div style="display:flex;gap:6px"><button class="btn small-btn">${w ? "Save" : "Add to wish list"}</button>${w ? '<button type="button" class="btn ghost small-btn" data-cancelwish>Cancel</button>' : ""}</div>
+    </form>`;
+  }
+
+  return { load, renderDeck, renderCerts, renderRewards };
 })();

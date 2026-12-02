@@ -20,22 +20,26 @@ from . import db
 
 RECOMPUTE_DAYS = 21
 
-# gamify's level thresholds for 1-10, then a widening curve to 30 so daily fitness XP has room to grow.
-GAMIFY_XP = [0, 500, 1200, 2200, 3500, 5000, 7000, 9500, 12500, 16000]
+# Exponential levels: each level needs 20% more XP than the last (500 XP for level 2, 600 more for level 3, ...).
+# Doing more earns more XP, so the curve has to outrun it. Levels go to 100; the top ones are meant to be far off.
+FIRST_STEP, GROWTH, MAX_LEVEL = 500, 1.2, 100
 TITLES = {1: "Cadet", 2: "Ensign", 3: "Pilot", 4: "Navigator", 5: "Lieutenant", 6: "Commander", 7: "Captain",
           8: "Star Captain", 9: "Commodore", 10: "Admiral", 11: "Fleet Admiral", 15: "Void Walker",
-          20: "Star Forger", 25: "Galactic Sovereign", 30: "Legend of the Cosmos"}
+          20: "Star Forger", 25: "Nebula Warden", 30: "Galactic Sovereign", 40: "Celestial Architect",
+          50: "Legend of the Cosmos", 75: "Eternal Voyager", 100: "Odyssey Complete"}
+
+
+def level_xp(level: int) -> int:
+    """Total XP needed to reach a level, rounded to the nearest 50."""
+    raw = FIRST_STEP * (GROWTH ** (level - 1) - 1) / (GROWTH - 1)
+    return int(round(raw / 50) * 50)
 
 
 def levels() -> list[dict]:
-    xp = list(GAMIFY_XP)
-    for n in range(11, 31):
-        xp.append(xp[-1] + 4000 + 500 * (n - 11))
-    title = TITLES[1]
-    out = []
-    for i, x in enumerate(xp, start=1):
+    title, out = TITLES[1], []
+    for i in range(1, MAX_LEVEL + 1):
         title = TITLES.get(i, title)
-        out.append({"level": i, "xp": x, "title": title})
+        out.append({"level": i, "xp": level_xp(i), "title": title})
     return out
 
 

@@ -77,7 +77,8 @@ a { color: var(--cyan); }
 .mf-upload { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .banner { max-width: 1232px; margin: 0 auto 8px; padding: 10px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border);
   border-left: 3px solid var(--warning); font-size: 13px; backdrop-filter: blur(6px); }
-body.page-deck #range, body.page-certs #range { display: none; }
+body.page-deck #range, body.page-certs #range, body.page-rewards #range { display: none; }
+.tabs .sm { display: none; }
 
 main { max-width: 1280px; margin: 0 auto; padding: 4px 24px 24px; }
 .page { display: flex; flex-direction: column; gap: 16px; animation: warp .35s ease-out; }
@@ -179,6 +180,31 @@ main { max-width: 1280px; margin: 0 auto; padding: 4px 24px 24px; }
 .rules summary h2::after { content: " +"; color: var(--cyan); }
 .rules[open] summary h2::after { content: " −"; }
 .rules table td { white-space: normal; }
+
+/* ---------- rewards ---------- */
+.next-reward { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 8px 12px; border-radius: 10px; font-size: 13px;
+  color: var(--ink); text-decoration: none; border: 1px dashed rgba(255,209,102,.4); background: rgba(255,209,102,.06); }
+.next-reward.ready { border-style: solid; border-color: rgba(255,209,102,.7); background: rgba(255,209,102,.14); box-shadow: 0 0 18px rgba(255,209,102,.2); }
+.track { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.milestone { display: flex; flex-direction: column; gap: 3px; padding: 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); min-width: 0; }
+.milestone .n { font-family: var(--display); font-size: 10px; letter-spacing: .14em; color: var(--ink-2); }
+.milestone .band { font-size: 11px; color: var(--ink-2); }
+.milestone b { font-size: 13px; overflow-wrap: anywhere; }
+.milestone b a { color: var(--ink); }
+.milestone b.none { font-weight: 500; color: var(--ink-2); font-style: italic; }
+.milestone .price { font-family: var(--display); color: var(--gold); font-size: 13px; }
+.milestone .st { font-size: 11px; color: var(--ink-2); margin-top: 4px; }
+.milestone.big { background: linear-gradient(160deg, rgba(61,224,255,.12), rgba(28,44,82,.55)); }
+.milestone.landmark { border-color: rgba(255,209,102,.55); background: linear-gradient(160deg, rgba(255,209,102,.16), rgba(40,20,80,.5)); box-shadow: 0 0 16px rgba(255,209,102,.12); }
+.milestone.landmark .n { color: var(--gold); }
+.milestone.empty { opacity: .6; }
+.milestone.ready { border-color: var(--gold); box-shadow: 0 0 22px rgba(255,209,102,.35); }
+.milestone.bought { border-color: rgba(46,230,166,.5); }
+.milestone.bought .st { color: var(--good-text); }
+.wish-form { display: grid; gap: 8px; }
+.wish-form label { font-size: 12px; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; }
+.wish-form input, .band-in { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: rgba(0,0,0,.35); color: var(--ink); min-width: 0; }
+.band-in { width: 90px; }
 
 /* ---------- certifications ---------- */
 .cert-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
@@ -322,6 +348,7 @@ td.num, th.num { text-align: right; }
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: rgba(5,9,19,.92); border-top: 1px solid var(--border); backdrop-filter: blur(10px); }
   .tabs a { flex-direction: column; gap: 1px; font-size: 10px; padding: 5px 4px; flex: 1; text-align: center; min-width: 0; }
   .tabs a .ico { font-size: 16px; }
+  .tabs .lg { display: none; } .tabs .sm { display: inline; }
   body { padding-bottom: 72px; }
   .toasts { bottom: 84px; }
   .controls { margin-left: auto; }

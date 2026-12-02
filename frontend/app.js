@@ -4,7 +4,7 @@
 (function () {
   const STATIC = !!window.__REPORT__;
   const CLOUD = !!window.__CLOUD__; // hosted: snapshot data + live soreness API
-  const PAGES = ["deck", "training", "recovery", "nutrition", "certs"];
+  const PAGES = ["deck", "training", "recovery", "nutrition", "certs", "rewards"];
   const state = { data: null, days: 90, bodyMode: "soreness", selected: null, charts: [], page: "deck" };
   const $ = (s) => document.querySelector(s);
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -124,6 +124,8 @@
       if (A) { renderFuel(A.fuel); renderEating(A.rhythm); }
     } else if (state.page === "certs") {
       RPG.renderCerts(D);
+    } else if (state.page === "rewards") {
+      RPG.renderRewards(D);
     }
     renderFooter(D);
   }

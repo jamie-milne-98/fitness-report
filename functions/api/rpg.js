@@ -27,9 +27,33 @@ function clean(b) {
     if (!r || !ids.has(r.cert_id) || !DATE.test(r.date || "") || !Number.isInteger(minutes) || minutes < 1 || minutes > 720) return null;
     revision.push({ id: str(String(r.id), 40), cert_id: r.cert_id, date: r.date, minutes, note: str(r.note, 300) });
   }
+  // wish list: things the player wants, unlocked as level rewards (only items they added themselves)
+  const wishlist = [];
+  if (b.wishlist != null && (!Array.isArray(b.wishlist) || b.wishlist.length > 300)) return null;
+  for (const w of b.wishlist || []) {
+    const price = Number(w && w.price);
+    if (!w || typeof w.id !== "string" || !/^[\w-]{1,40}$/.test(w.id) || !str(w.name, 120).trim() || !(price >= 0 && price <= 100000)) return null;
+    const url = str(w.url, 500);
+    if (url && !/^https?:\/\//i.test(url)) return null;
+    wishlist.push({ id: w.id, name: str(w.name, 120).trim(), price: Math.round(price * 100) / 100, url, notes: str(w.notes, 300),
+                    added_on: DATE.test(w.added_on || "") ? w.added_on : new Date().toISOString().slice(0, 10),
+                    bought_on: DATE.test(w.bought_on || "") ? w.bought_on : null });
+  }
+  let reward_bands = null;
+  if (b.reward_bands != null) {
+    if (!Array.isArray(b.reward_bands) || b.reward_bands.length > 40) return null;
+    reward_bands = [];
+    const seen = new Set();
+    for (const x of b.reward_bands) {
+      const level = Number(x && x.level), min = Number(x && x.min), max = Number(x && x.max);
+      if (!Number.isInteger(level) || level < 1 || level > 100 || seen.has(level) || !(min >= 0 && max >= min && max <= 100000)) return null;
+      seen.add(level);
+      reward_bands.push({ level, min, max });
+    }
+  }
   const p = b.profile || {};
   return { version: 1, profile: { callsign: str(p.callsign, 40) || "Commander", class: str(p.class, 40) }, certs, revision,
-           updated_at: new Date().toISOString() };
+           wishlist, reward_bands, updated_at: new Date().toISOString() };
 }
 
 export async function onRequestGet({ env }) {

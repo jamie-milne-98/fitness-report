@@ -80,7 +80,9 @@ def test_milestones_are_kept():
     assert s2["milestones"]["run_10k"] == end.isoformat()
 
 
-def test_levels_start_with_gamify_thresholds():
+def test_levels_grow_exponentially():
     lv = rpg.levels()
-    assert [x["xp"] for x in lv[:10]] == rpg.GAMIFY_XP
-    assert len(lv) == 30 and all(a["xp"] < b["xp"] for a, b in zip(lv, lv[1:]))
+    assert len(lv) == 100 and lv[0]["xp"] == 0 and lv[1]["xp"] == 500
+    steps = [b["xp"] - a["xp"] for a, b in zip(lv, lv[1:])]
+    assert all(abs(b / a - 1.2) < 0.01 for a, b in zip(steps[5:40], steps[6:41]))  # +20% per level
+    assert 9000 < lv[9]["xp"] < 11000 and 70000 < lv[19]["xp"] < 85000

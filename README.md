@@ -65,7 +65,7 @@ Everything computed rather than measured is labelled in the page footer.
 
 The game model (levels and titles, an XP ledger, weekly missions with a bonus chest, a chapter-by-chapter main quest line, streaks and hidden achievements) is ported from [gamify](https://github.com/defmylife/gamify) by defmylife (MIT licence). gamify awards XP for Claude Code sessions; here XP comes from your own data, and nothing needs Claude Code to run.
 
-**Pages:** Command Deck (level, XP, streak, daily directives, weekly missions, main quests, mission log, achievements) · Training · Recovery (readiness, body map) · Nutrition · Certifications.
+**Pages:** Command Deck (level, XP, streak, daily directives, weekly missions, main quests, mission log, achievements, next reward) · Training · Recovery (readiness, body map) · Nutrition · Certifications · Rewards (wish list).
 
 | Earns XP | How much |
 |---|---|
@@ -79,9 +79,17 @@ The game model (levels and titles, an XP ledger, weekly missions with a bonus ch
 | Certification passed | 1,000 |
 | Main quests and achievements | 50–1,000 each |
 
-Levels 1–10 use gamify's thresholds (500, 1,200, 2,200 … 16,000 XP); the curve continues to level 30. The streak counts days you trained, hit a food target or revised.
+**Levels are exponential:** each level needs 20% more XP than the one before (level 2 = 500 XP, level 5 ≈ 2,700, level 10 ≈ 10,400, level 15 ≈ 29,600, level 20 ≈ 77,000, level 30 ≈ 490,000), up to level 100. The more the app tracks, the more XP there is to earn, so the curve keeps levels meaningful. The streak counts days you trained, hit a food target or revised.
 
-**How it's stored:** `backend/rpg.py` turns synced data into a daily and weekly XP ledger at every build and keeps it (SQLite locally, Cloudflare KV `rpg_ledger` when hosted), so XP isn't lost when old data leaves the 1-year window. The last 21 days are recalculated each build, so a late MacroFactor upload backdates XP. Certifications and revision are saved through `/api/rpg` (KV `rpg_player`) and count straight away. Targets are adjustable with the `RPG_*` variables in [DEPLOY.md](DEPLOY.md) Step 10.
+**Rewards (wish list):** add things you want to buy on the Rewards page. Every 5th level is a reward milestone with a price band; your earliest-added wish takes the first free milestone whose band covers its price, one item per milestone. Only items you added ever appear. Levels ending in 0 take bigger treats than the 5s around them, and 10, 25, 50 and 100 are landmark levels with the biggest. Default bands (editable on the page):
+
+| Level | 5 | 10 ★ | 15 | 20 | 25 ★ | 30 | 35 | 40 | 45 | 50 ★ | … | 100 ★ |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| £ | 0–15 | 30–50 | 10–20 | 40–60 | 75–100 | 50–75 | 20–30 | 60–90 | 25–40 | 150–250 | … | 300–500 |
+
+When you reach a milestone the Command Deck shows the reward; mark it bought once you've treated yourself.
+
+**How it's stored:** `backend/rpg.py` turns synced data into a daily and weekly XP ledger at every build and keeps it (SQLite locally, Cloudflare KV `rpg_ledger` when hosted), so XP isn't lost when old data leaves the 1-year window. The last 21 days are recalculated each build, so a late MacroFactor upload backdates XP. Certifications, revision, the wish list and price bands are saved through `/api/rpg` (KV `rpg_player`) and count straight away. Targets are adjustable with the `RPG_*` variables in [DEPLOY.md](DEPLOY.md) Step 10.
 
 ## Commands
 

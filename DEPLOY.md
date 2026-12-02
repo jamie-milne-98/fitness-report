@@ -137,7 +137,7 @@ These aren't private. Only add them if you want to change the defaults. Same pag
 | `RPG_STEPS` | `10000` | Life RPG: the daily steps directive |
 | `RPG_START` | first day of data | Life RPG: a date (YYYY-MM-DD) before which no XP is awarded, if you'd rather start at level 1 |
 
-The Life RPG needs no extra secrets. It keeps your XP ledger (`rpg_ledger`) and your certifications and revision log (`rpg_player`) in the same Cloudflare storage as the soreness log.
+The Life RPG needs no extra secrets. It keeps your XP ledger (`rpg_ledger`) and your certifications, revision log and wish list (`rpg_player`) in the same Cloudflare storage as the soreness log.
 
 ---
 

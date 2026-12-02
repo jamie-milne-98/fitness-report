@@ -30,11 +30,12 @@
     <span><b>ODYSSEY</b><small id="subtitle">Loading…</small></span>
   </a>
   <nav class="tabs" id="nav" aria-label="Pages">
-    <a href="#deck" data-page="deck"><span class="ico">◎</span>Command Deck</a>
+    <a href="#deck" data-page="deck"><span class="ico">◎</span><span class="lg">Command Deck</span><span class="sm">Deck</span></a>
     <a href="#training" data-page="training"><span class="ico">⟁</span>Training</a>
     <a href="#recovery" data-page="recovery"><span class="ico">✚</span>Recovery</a>
-    <a href="#nutrition" data-page="nutrition"><span class="ico">◍</span>Nutrition</a>
-    <a href="#certs" data-page="certs"><span class="ico">✦</span>Certifications</a>
+    <a href="#nutrition" data-page="nutrition"><span class="ico">◍</span><span class="lg">Nutrition</span><span class="sm">Food</span></a>
+    <a href="#certs" data-page="certs"><span class="ico">✦</span><span class="lg">Certifications</span><span class="sm">Certs</span></a>
+    <a href="#rewards" data-page="rewards"><span class="ico">⬡</span>Rewards</a>
   </nav>
   <div class="controls">
     <div class="seg" id="range" role="group" aria-label="Date range">
@@ -199,6 +200,11 @@
       <div class="chart tall"><canvas id="timelineChart"></canvas></div>
       <p class="hint" id="timelineNote"></p>
     </section>
+  </section>
+
+  <!-- ===================== REWARDS (wish list) ===================== -->
+  <section class="page" data-page="rewards" hidden>
+    <div id="rewardsPage"></div>
   </section>
 
   <!-- ===================== CERTIFICATIONS ===================== -->

@@ -83,7 +83,8 @@ The Command Deck and Certifications pages are live (see README, *Life RPG*). Ide
   - [ ] Timed mock-exam "boss fight" that unlocks when revision hours reach the study goal; score feeds an exam-readiness gauge
   - [ ] XP for games (capped, like revision) and a per-domain mastery map
 - [ ] **Revision timer:** start/stop on the phone instead of typing minutes
-- [ ] **Level-up rewards:** let myself define real-world rewards unlocked at certain levels
+- [x] **Level-up rewards:** wish list on the Rewards page, matched to milestone levels by price
+- [ ] **Wish list:** add the things I actually want (the reward track only ever shows my own items)
 - [ ] **Seasonal campaigns:** a 6–8 week arc tied to a race or exam date, with its own quests
 - [ ] **Food XP from the food assessment (section 3):** bonus XP for swapping a flagged high-fat food
 - [ ] **Two-way sync with the gamify Claude Code plugin** (`~/.gamify/`), so coding sessions earn XP on the same board
