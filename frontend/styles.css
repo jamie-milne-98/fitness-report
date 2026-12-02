@@ -408,7 +408,7 @@ td.num, th.num { text-align: right; }
   .grid.two, .grid.three, .body-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .top { padding: calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left)); }
+  .top { padding: calc(22px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left)); }
   .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; justify-content: space-around; gap: 0; flex-wrap: nowrap;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: rgba(5,9,19,.92); border-top: 1px solid var(--border); backdrop-filter: blur(10px); }
   .tabs a { flex-direction: column; gap: 1px; font-size: 10px; padding: 5px 4px; flex: 1; text-align: center; min-width: 0; }
