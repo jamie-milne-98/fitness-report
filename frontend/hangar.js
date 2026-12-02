@@ -4,7 +4,7 @@
 window.Hangar = (() => {
   // Typical useful life in years [low, high] by kind. Below low it's fine; between low and high, plan for it; past high, replace.
   const KINDS = {
-    laptop:  { label: "Laptop",  glyph: "⌨", life: [5, 7], note: "Apple has said macOS Tahoe (26) is the last version for Intel Macs, so an Intel Mac stops getting new macOS from 2026 (security fixes continue for a while). The late-2020 M1 models are not affected." },
+    laptop:  { label: "Laptop",  glyph: "⌨", life: [5, 7], note: "Intel Macs are losing support: macOS Tahoe (26) is the last version for any Intel Mac, and some 2019–2020 models stopped a version earlier. Once security updates end, replace it or keep it offline." },
     phone:   { label: "Phone",   glyph: "▯", life: [3, 5], note: "Battery is the usual first failure: check Settings › Battery › Battery Health, and consider a battery swap below ~80% before replacing the whole phone." },
     watch:   { label: "Watch",   glyph: "◷", life: [3, 5], note: "Battery life is the limit. If it no longer lasts a long run with GPS, it's time." },
     tablet:  { label: "Tablet",  glyph: "▭", life: [5, 7], note: "Lasts well for reading and video; replace when it stops getting iPadOS updates or apps you need drop support." },
@@ -13,12 +13,14 @@ window.Hangar = (() => {
     other:   { label: "Other",   glyph: "◇", life: [4, 6], note: "" },
   };
   const DEFAULT_ASSETS = [
-    { id: "mac", name: "Mac", kind: "laptop", acquired: "2020" },
-    { id: "phone", name: "Phone", kind: "phone", acquired: "2025" },
+    { id: "mac", name: "Mac", kind: "laptop", acquired: "2020",
+      notes: "MacBook Pro 13-inch 2020, two Thunderbolt 3 ports · 1.4 GHz quad-core Intel i5 · Iris Plus 645 · 8 GB. This model can't run macOS Tahoe (26): Sequoia (15) is its last macOS, and Apple usually keeps security fixes going for about two more years (so likely until late 2027)." },
+    { id: "phone", name: "Phone", kind: "phone", acquired: "2025",
+      notes: "iPhone 15, 128 GB (released Sept 2023). iOS updates for about 6–7 years from release; the battery and 128 GB of storage are more likely to be the limit." },
     { id: "watch", name: "Watch", kind: "watch", acquired: "2025" },
     { id: "ps5", name: "PS5", kind: "console", acquired: "2021" },
     { id: "ipad", name: "iPad", kind: "tablet", acquired: "2020" },
-  ].map((a) => ({ ...a, life_years: null, notes: "", retired_on: null }));
+  ].map((a) => ({ notes: "", ...a, life_years: null, retired_on: null }));
   const SHOE_LIMIT = 700;  // km; most running shoes lose their cushioning somewhere between 500 and 800 km
   const STATUS = [  // [name, css class]
     ["Nominal", "ok"], ["Monitor", "watch"], ["Plan replacement", "plan"], ["Replace", "replace"],
@@ -65,6 +67,10 @@ window.Hangar = (() => {
     const { esc, fmt, shortDate } = A;
     const player = A.getPlayer();
     if (player.assets == null) player.assets = DEFAULT_ASSETS.map((a) => ({ ...a }));  // first visit: the kit I told Claude about
+    for (const a of player.assets) {  // fill in specs on the seeded devices if they were saved before the specs were added
+      const d = DEFAULT_ASSETS.find((x) => x.id === a.id);
+      if (d && d.notes && !a.notes) a.notes = d.notes;
+    }
     player.gear_prefs = player.gear_prefs || {};
     const today = new Date(A.todayISO() + "T12:00:00");
     const devices = player.assets.map((a) => deviceState(a, today));
